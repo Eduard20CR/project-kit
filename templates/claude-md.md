@@ -19,12 +19,12 @@ The skills of the `mattpocock-skills` plugin are used as they are. Where the iss
 - Work is grouped Scrum style: an epic groups stories and technical items; each story or technical item is split into tasks (sub-issues), one pull request each. A sprint is a milestone; the backlog is every issue without a milestone. Code tasks, not stories or technical items.
 - Only the user plans sprints: they create the sprint's milestone, choose which issues go into it and decide when they are coded. Never create a milestone, and never add an issue to a sprint or take one out of it.
 - One branch and one pull request per task. Never push to `main`, never merge.
-- Write the pull request body with `.github/pull_request_template.md`: the Overview in Spanish, the rest in English.
+- A pull request body opens with an Overview in Spanish (3 to 5 short lines: what changes, in plain words, and what the user should check), then the rest in English: what changed and why, the checks run, and `Closes #<n>`.
 - Before pushing, run the checks that already exist in the project and apply to the change (for example lint, typecheck, tests, build).
 - Do not start an issue while an issue in its "Depends on" (blocked by) is still open.
 - While coding a task, do not write requirements, ADRs or issues. The one exception: when the change alters what `docs/architecture.md` or `docs/data-model.md` describe, update them in the same pull request. Never change an ADR. If a task needs a decision the docs do not cover, or the docs look wrong, do not decide: comment on the issue, add the `blocked` label and stop working on that task.
 - Create a new issue, or change docs, requirements or ADRs, only when the user explicitly asks for it:
-  - An issue uses the matching form in `.github/ISSUE_TEMPLATE/`, one `type:*` label and, for a story or technical item, a `size:*` and a `priority:*` label. Never put `risk:*` labels on issues: they are for pull requests. If a label does not exist yet, create it.
+  - An issue uses the matching form in `.github/ISSUE_TEMPLATE/`, one `type:*` label and, for a story or technical item, a `size:*` and a `priority:*` label. If a label does not exist yet, create it.
   - Docs changes go through a pull request. A changed decision is a new ADR.
 
 ## Refining a story or technical item
@@ -38,9 +38,7 @@ A story or technical item is detailed right before it is built, when the user as
 
 ## Building a task
 
-One recipe for a task: read the task, write the test in its own commit, write the code, run the checks and open the pull request. It is used in two ways: with the user in the console for the hard ones (pair programming), or by the automatic coder task for the simple ones.
-
-With the user, the user types `/implement #n` (only the user can start this skill). Then:
+One recipe for a task: read the task, write the test in its own commit, write the code, run the checks and open the pull request. The user types `/implement #n` (only the user can start this skill). Then:
 
 1. Create the task's branch.
 2. Follow the `implement` skill. It uses the `tdd` skill, which asks the user which seams to test before writing any test.
@@ -54,15 +52,8 @@ What every pull request meets to be done:
 
 - Acceptance criteria checked.
 - Tests passing in the pipeline.
-- Non-functional requirements respected.
-- Reviewed by QA and approved by the user.
-
-## Non-functional requirements
-
-- The rule lives in its doc, `docs/non-functional-requirements.md`.
-- What applies to everything is in the Definition of Done.
-- What applies to one story goes in its acceptance criteria.
-- The work of setting it up, done once, is a technical item.
+- Golden rules respected.
+- Reviewed with `/code-review` and `/security-review`, and approved by the user.
 
 ## Bugs
 
@@ -72,8 +63,13 @@ What every pull request meets to be done:
 
 ## Golden rules
 
+The user's decisions that always apply (for example, how long a photo is kept before it is deleted). Each one is an ADR in `docs/adr/`, and this list has one line per rule, linking it. When the user sets a new golden rule, write its ADR and add its line here, in the same pull request.
+
+- {Rule, with its value} ([ADR-NNNN](../docs/adr/NNNN-slug.md))
+
+## Code
+
 - Nothing "just in case": no layers or abstractions for a future that may not come. Refactor only when it is needed.
-- {Project rule, linking its ADR.}
 
 ## Security
 

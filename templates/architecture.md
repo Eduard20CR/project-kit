@@ -1,12 +1,23 @@
 # Architecture
 
-## The idea
+## What it is and where it is heading
 
-{The architect's idea, in a few lines: how the project is built and why.}
+{What the project is, in a few lines, and where it is heading: what comes next and what it should become.}
 
-## How the pieces fit together
+## How the repo is organized
 
-{How the pieces fit together. The C4 model, levels 1 and 2, shows it visually.}
+{The project's actual folder tree. One line per folder saying what it holds.}
+
+```
+apps/
+  {app}/            {What this app is}
+infra/              {Infrastructure as code}
+docs/               {Architecture, data model and ADRs}
+```
+
+## Components
+
+{The pieces of the system and how they fit together. The C4 model, levels 1 and 2, shows it visually.}
 
 ### System context (C4 level 1)
 
@@ -51,17 +62,3 @@ C4Container
 | {Frontend} | {Tech and version} | {Why it was chosen} | [NNNN](adr/NNNN-slug.md) |
 
 The API contract lives in code (for example OpenAPI); link it here instead of copying it.
-
-## Repository
-
-{The project's actual folder tree, following the kit's project structure. One line per folder saying what it holds.}
-
-```
-apps/
-  {app}/            {What this app is}
-infra/
-  bootstrap/        {Resources created once}
-  modules/          {Reusable Terraform modules}
-  environments/     {One folder per environment}
-docs/               {Non-functional requirements, architecture, data model and ADRs}
-```

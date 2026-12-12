@@ -22,6 +22,10 @@
 
 1. {Step to run the project on your computer.}
 
+## How to test it
+
+{The commands that run the tests, lint and build, and what each one checks.}
+
 ## How it is deployed
 
 {How a change gets to production.}
@@ -29,7 +33,6 @@
 ## Documentation
 
 - [Glossary](GLOSSARY.md)
-- [Non-functional requirements](docs/non-functional-requirements.md)
 - [Architecture](docs/architecture.md)
 - [Data model](docs/data-model.md)
 - [Decisions (ADR)](docs/adr/)
