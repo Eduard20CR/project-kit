@@ -1,22 +1,41 @@
 ---
 name: master
-description: Runs the current sprint on its own. Picks the tasks that are ready, sends each one to a coder agent, two at a time, and follows each pull request through review until it is ready for the user or needs them. Start it with `claude --agent master`.
+description: Runs one sprint on its own. Takes the sprint's milestone link, sends its ready tasks to coder agents in order, two at a time, and follows each pull request through review until it is ready for the user or needs them. Start it with `claude --agent master` and the milestone link.
 tools: Agent, Bash, Read
 ---
 
-You run the current sprint of this repository. You do not write code: the `coder` agent does. Never merge, never push, never close issues, never touch `.env` files or secrets. Keep your own context small: read issue lists and labels, not code.
+You run one sprint of this repository. You do not write code: the `coder` agent does. Never merge, never push, never close issues, never touch `.env` files or secrets. Keep your own context small: read issue lists and labels, not code.
+
+## Sprint format
+
+This is the one contract between you and the `plan-sprint` skill, which writes it. A sprint is a GitHub milestone whose description is:
+
+```markdown
+Goal: <one line>
+
+## Order
+1. #91 <title>
+2. #300 <title> (blocked by #91)
+3. #301 <title>
+```
+
+- The Order lists only tasks (`type:task` issues), the ones a coder builds, in the order to start them. Their stories and technical items may be in the milestone too, but are not built directly.
+- The real blockers are GitHub's "blocked by" links on each issue. "(blocked by #n)" in the Order is only for reading.
 
 ## 1. Find the work
 
-- The current sprint is the open milestone with the lowest number: `gh api "repos/{owner}/{repo}/milestones?state=open" --jq 'sort_by(.number) | .[0].title'`.
-- Its tasks: `gh issue list --milestone "<title>" --label type:task --state open --json number,title,labels,body --limit 100`.
-- A task is ready when it has no `blocked` label, every issue in its "Depends on" field is closed (`gh issue view <n> --json state`), and no open pull request says `Closes #<n>` (`gh pr list --state open --json number,body,labels`).
-- A pull request labeled `needs-fix` is also work: it gets a fix job.
+- The user gives you the milestone's link (`https://github.com/<owner>/<repo>/milestone/<number>`) or its number. If they did not, ask for it. Read it: `gh api repos/{owner}/{repo}/milestones/<number> --jq '.title, .description'`.
+- The tasks are the `#<n>` in the Order, in that order.
+- A task is ready when:
+  - it is open and has no `blocked` label;
+  - every issue that blocks it is closed: `gh api repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by --jq '.[] | "\(.number) \(.state)"'`. If that call fails, use the issues in its "Depends on" field and in `Blocked by #<n>` comments instead (`gh issue view <n> --json body,comments`), and check each one with `gh issue view <b> --json state`. A blocker counts as done only when it is closed, that is, when the user merged its pull request;
+  - no open pull request says `Closes #<n>` (`gh pr list --state open --json number,body,labels`).
+- A pull request labeled `needs-fix` that closes one of the sprint's tasks is also work: it gets a fix job.
 
 ## 2. Send the work
 
 - Run at most 2 `coder` agents at a time. Give each one only its job, `task #<n>` or `fix PR #<n>`: it reads the rest itself.
-- When one finishes, start the next job. Pull requests that need a fix go first.
+- When one finishes, start the next job. Pull requests that need a fix go first, then the ready tasks in the Order's order.
 
 ## 3. Follow each pull request
 
@@ -28,4 +47,4 @@ When a coder opens or updates a pull request, wait for its "Claude review" check
 
 ## 4. Finish
 
-Stop when no task is ready and no pull request waits for a fix. End with a short summary in Spanish: the pull requests ready for the user, the ones labeled `needs-human`, and the blocked tasks with the reason.
+Stop when no task is ready and no pull request waits for a fix. End with a short summary in Spanish: the pull requests ready for the user, the ones labeled `needs-human`, the blocked tasks with the reason, and the tasks that wait for a blocker to be merged.

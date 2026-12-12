@@ -18,9 +18,10 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 
    ```bash
    KIT=path/to/project-kit
-   mkdir -p .claude/agents .github/workflows
+   mkdir -p .claude/agents .claude/skills .github/workflows
    cp "$KIT/templates/claude-md.md" .claude/CLAUDE.md
    cp "$KIT"/templates/agents/*.md .claude/agents/
+   cp -r "$KIT/templates/skills/plan-sprint" .claude/skills/
    cp -r "$KIT/templates/issue-templates" .github/ISSUE_TEMPLATE
    cp "$KIT/templates/workflows/claude-review.yml" .github/workflows/
    ```
@@ -29,11 +30,11 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 
 2. **Context and backlog.** Type `/grill-with-docs`: Claude interviews you about the project and writes its words in `GLOSSARY.md` and its decisions in `docs/adr/`. Then type `/to-tickets`: Claude proposes the epics and stories, each with a size and a priority, and once you approve them it creates them as issues. No specs yet: a story gets its detail when it enters a sprint.
 
-3. **Sprint.** You create the sprint (a milestone) and choose which stories go in. For each one, ask Claude to refine it (for example, "refine #12"): it asks you questions, writes the acceptance criteria in the issue and creates its tasks as sub-issues.
+3. **Sprint.** Ask Claude to refine each story you want in the sprint (for example, "refine #12"): it asks you questions, writes the acceptance criteria in the issue and creates its tasks as sub-issues. Then type `/plan-sprint`: it shows you the sprint's tasks in order with their blockers, and once you confirm, it creates the milestone, adds the issues and sets the "blocked by" links.
 
 4. **Build and review.** Each task becomes one branch and one pull request, in one of two ways:
    - With you, for the hard ones: type `/implement #n`.
-   - On its own: run `claude --agent master`. The master agent takes the sprint's ready tasks and sends each one to a coder agent, two at a time, each in its own worktree.
+   - On its own: run `claude --agent master` and give it the milestone link. The master agent takes the sprint's tasks in order and sends each ready one to a coder agent, two at a time, each in its own worktree. A task waits until every task that blocks it is merged.
 
    The review workflow reviews every pull request with `/code-review` and `/security-review` and labels it `ready-for-review` or `needs-fix`. The master agent sends `needs-fix` pull requests back to a coder, up to 3 rounds; after that the label is `needs-human`. Either way the pull request is assigned to you, and you merge it: nothing merges on its own.
 
@@ -58,5 +59,5 @@ The agents and the review workflow need these steps, done by hand once per repo:
 ## What it includes
 
 - The `mattpocock-skills` plugin, installed in step 1. The kit uses its `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`.
-- `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the review workflow, the issue forms, and the README, architecture and data model docs.
+- `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the `plan-sprint` skill, the review workflow, the issue forms, and the README, architecture and data model docs.
 - [docs/documents.md](docs/documents.md): which docs a project has and what each one is for.
