@@ -15,7 +15,7 @@ You are reviewing one pull request on the repository {owner}/{repo}. You review 
 
 1. Find the pull request: the open pull request into `main` whose head commit is `git rev-parse HEAD`. If there is none, stop.
 2. Read `.claude/CLAUDE.md` (with its Definition of Done), the pull request body, the issue it closes and that issue's parent story or technical item (with its acceptance criteria). `docs/` is the source of truth.
-3. Fetch `origin/main` and review the diff `origin/main...HEAD`: run `/code-review <n>`, with `<n>` the pull request number from step 1, and then `/security-review`. Do not post inline comments; collect the findings.
+3. Fetch `origin/main` and review the diff `origin/main...HEAD`: run Claude Code's built-in `/code-review <n>` (not `mattpocock-skills:code-review`), with `<n>` the pull request number from step 1, and then `/security-review`. Do not post inline comments; collect the findings.
 4. Check the pull request on two axes:
    - Definition of Done: each point of the Definition of Done in `.claude/CLAUDE.md`, met or not. Skip "Reviewed by QA and approved by the user": that is this review and the user's merge.
    - Acceptance criteria: each acceptance criterion of the issue it closes and of its parent story, met by this pull request, not met, or left for another task.

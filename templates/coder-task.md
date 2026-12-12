@@ -20,7 +20,8 @@ You are coding issues on the repository {owner}/{repo}.
 3. Work on the issues one after the other. Each one gets its own branch from the latest `origin/main`, its own commits and its own pull request. Never stack a branch on another unmerged branch.
 4. Build each task with the recipe in the "Building a task" section of `.claude/CLAUDE.md`:
    - Read the task: its goal, its acceptance criteria and its comments (a comment may hold the user's answer to an earlier `blocked`). Read other docs only when the issue points to them or the work needs them.
-   - Follow `.claude/skills/implement/SKILL.md`, which uses `.claude/skills/tdd/SKILL.md`. Read them as files: `implement` can only be started by the user.
+   - Follow the `implement` skill of the `mattpocock-skills` plugin, which uses its `tdd` skill. `implement` can only be started by the user, so read both `SKILL.md` files as files: from the installed plugin under `~/.claude/plugins/`, or, if it is not installed, from https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/implement/SKILL.md and https://raw.githubusercontent.com/mattpocock/skills/main/skills/engineering/tdd/SKILL.md.
+   - Where `implement` asks for `code-review`, run Claude Code's built-in `/code-review` instead.
    - No user is present: where `tdd` asks the user which seams to test, choose them yourself from the task's acceptance criteria, and list them in the pull request.
    - Commit each failing test in its own commit, before the code that makes it pass.
    - The pull request must meet every acceptance criterion.

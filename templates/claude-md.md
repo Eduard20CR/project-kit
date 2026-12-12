@@ -8,7 +8,7 @@
 
 Use the words of `GLOSSARY.md` in code, issues, pull requests and docs. If a word is missing or means something else, do not change the glossary on your own: ask the user.
 
-The skills in `.claude/skills/` from mattpocock/skills are used as they are. Ignore what they say about things this project does not have: the `/setup-matt-pocock-skills` command, the `ready-for-agent` label and the `codebase-design` skill.
+The skills of the `mattpocock-skills` plugin are used as they are. Where the issues live, and how to create and read them, is in `docs/agents/issue-tracker.md`, written by `/setup-matt-pocock-skills`. Ignore what the skills say about the `ready-for-agent` label and the `codebase-design` skill: this project does not use them.
 
 ## Language
 
@@ -24,7 +24,7 @@ The skills in `.claude/skills/` from mattpocock/skills are used as they are. Ign
 - Do not start an issue while an issue in its "Depends on" (blocked by) is still open.
 - While coding a task, do not write requirements, ADRs or issues. The one exception: when the change alters what `docs/architecture.md` or `docs/data-model.md` describe, update them in the same pull request. Never change an ADR. If a task needs a decision the docs do not cover, or the docs look wrong, do not decide: comment on the issue, add the `blocked` label and stop working on that task.
 - Create a new issue, or change docs, requirements or ADRs, only when the user explicitly asks for it:
-  - An issue uses the matching form in `.github/ISSUE_TEMPLATE/`, one `type:*` label and, for a story or technical item, a `size:*` and a `priority:*` label. Never put `risk:*` labels on issues: they are for pull requests.
+  - An issue uses the matching form in `.github/ISSUE_TEMPLATE/`, one `type:*` label and, for a story or technical item, a `size:*` and a `priority:*` label. Never put `risk:*` labels on issues: they are for pull requests. If a label does not exist yet, create it.
   - Docs changes go through a pull request. A changed decision is a new ADR.
 
 ## Refining a story or technical item
@@ -45,7 +45,7 @@ With the user, the user types `/implement #n` (only the user can start this skil
 1. Create the task's branch.
 2. Follow the `implement` skill. It uses the `tdd` skill, which asks the user which seams to test before writing any test.
 3. Commit each failing test in its own commit, before the code that makes it pass.
-4. Run the checks. At the end, `implement` reviews the work with `/code-review`.
+4. Run the checks. At the end, `implement` reviews the work.
 5. Open the pull request, as in "Workflow".
 
 ## Definition of Done

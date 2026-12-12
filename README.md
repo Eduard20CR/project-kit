@@ -1,42 +1,41 @@
 # Project Kit
 
-Project Kit gets a new project ready before any code is written:
+Project Kit is a set of Claude Code skills and templates that you mount on any repo, new or existing, to work in Scrum sprints. The backlog lives in your issue tracker (GitHub by default), not in files in the repo.
 
-1. It interviews the user about the project.
-2. It writes the docs and edits the files in the project folder.
-3. It plans the work on GitHub: the labels and the backlog (epics, stories and technical items).
+It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and build, and Claude Code's built-in `/code-review` and `/security-review` to review pull requests.
 
-After that, the new project just codes the issues, and it adds issues or changes docs only when the user asks for it.
+## How it works
+
+1. **Mount it.** From the root of your repo, install Matt Pocock's skills as a Claude Code plugin, which updates itself:
+
+   ```bash
+   claude plugin install mattpocock-skills@claude-plugins-official --scope project
+   ```
+
+   This records the plugin in the repo's `.claude/settings.json`, so anyone else who works on the repo runs the same command. If the repo already has copies of Matt's skills in `.claude/skills/`, delete them: with both, every skill loads twice.
+
+   Then copy the kit in:
+
+   ```bash
+   KIT=path/to/project-kit
+   mkdir -p .claude .github
+   cp -r "$KIT/.claude/skills" .claude/
+   cp "$KIT/skills-lock.json" .
+   cp "$KIT/templates/claude-md.md" .claude/CLAUDE.md
+   cp -r "$KIT/templates/issue-templates" .github/ISSUE_TEMPLATE
+   cp "$KIT/templates/pull-request.md" .github/pull_request_template.md
+   ```
+
+   If the repo already has a `CLAUDE.md`, add the template's sections to it instead of copying it. Then type `/setup-matt-pocock-skills`: it asks where the issues live (GitHub, GitLab or local files) and writes it in `docs/agents/issue-tracker.md`. To change trackers later, you change that file.
+
+2. **Context and backlog.** Type `/grill-with-docs`: Claude interviews you about the project and writes its words in `GLOSSARY.md` and its decisions in `docs/adr/`. Then type `/to-tickets`: Claude proposes the epics and stories, each with a size and a priority, and once you approve them it creates them as issues. No specs yet: a story gets its detail when it enters a sprint.
+
+3. **Sprint.** You create the sprint (a milestone) and choose which stories go in. For each one, ask Claude to refine it (for example, "refine #12"): it asks you questions, writes the acceptance criteria in the issue and creates its tasks as sub-issues.
+
+4. **Build and review.** Each task becomes one branch and one pull request: with you, by typing `/implement #n`, or on its own, with the coder task from [templates/coder-task.md](templates/coder-task.md). The QA task from [templates/qa-task.md](templates/qa-task.md) reviews each pull request with `/code-review` and `/security-review` and labels its risk. You review and merge: nothing merges on its own.
 
 ## What it includes
 
-Skills in `.claude/skills/`:
-
-- `grill-with-docs`: interviews the user about the project. It uses `grilling` and `domain-modeling`, which also write the glossary (`GLOSSARY.md`) and ADRs.
-- `doc-coauthoring`: writes the docs with the user, section by section.
-- `to-tickets`: breaks the work into the backlog, with what blocks what, and asks the user until they approve it.
-- `implement`: builds a task, from the test to the code. It uses `tdd`.
-- `tdd`: writes the tests first, one at a time, at the seams the user agrees on.
-
-Templates in `templates/`: one per document, so every project's docs look the same.
-
-Scripts in `scripts/`, a small Node.js project (the user runs `npm install` there once):
-
-- `new-project.mjs`: creates the new project's folder with the templates and skills.
-- `check-placeholders.mjs`: lists the template placeholders (like `{Project name}`) still left in the new project's docs and backlog, with file and line.
-- `setup-github.mjs`: a fixed script (with `zod` to check the data) that reads a project's backlog (JSON) and creates it on GitHub.
-
-## How to use it
-
-1. **Create the project folder.** In `scripts/`, the user runs `npm install` once, then `npm run new-project -- <name>`. It creates `output/<name>/` with the folders, templates and skills.
-2. **Project interview.** The user starts a Claude Code session in this repo and types `/grill-with-docs`. Claude asks until these are clear: the problem, who it is for, what it does, what success looks like, and how it is built (the architecture and the big decisions).
-3. **Write the seven base docs.** Claude fills them in, in `output/<name>/`, and the user reviews them until they are clear.
-4. **Create the GitHub repo.** The user creates a new, empty GitHub repo (no README, `.gitignore` or license), clones it, copies everything inside `output/<name>/` to its root (including hidden folders like `.claude/` and `.github/`), commits and pushes to `main`. Then the user tells Claude the repo as `<owner>/<repo>`.
-5. **Write the backlog.** The user types `/to-tickets`. Claude proposes the epics, stories and technical items, each with its size and priority. The user splits the stories that do more than one thing, deletes the ones that are not needed, adds the ones that are missing, and fixes sizes and priorities. Once the user approves it, Claude writes it as JSON files in `output/<name>.backlog/`.
-6. **Upload the backlog to GitHub.** In `scripts/`, the user runs `npm run setup-github -- <name> <owner>/<repo>` once (adding `--dry-run` first shows what it will create): it checks the backlog and creates the labels and the issues in the new repo. It creates no milestones: everything stays in the backlog. It needs the GitHub CLI (`gh`) logged in.
-7. The user creates a scheduled task on claude.ai for the new repo and pastes the prompt from [templates/coder-task.md](templates/coder-task.md). Once the user has planned a sprint (its milestone with refined tasks), the user runs it with **Run now**: it codes up to 5 tasks of that sprint, one pull request each.
-8. The user creates a second scheduled task with the settings and prompt from [templates/qa-task.md](templates/qa-task.md). It runs on its own when a pull request opens: it labels it `risk:low`, `risk:medium` or `risk:high` and comments a summary in Spanish and the details in English. It never merges.
-
-[docs/start-checklist.md](docs/start-checklist.md) is the user's checklist: going through it makes sure every step was followed.
-
-Claude follows [docs/documents.md](docs/documents.md), [docs/project-structure.md](docs/project-structure.md) and the templates in `templates/`.
+- The `mattpocock-skills` plugin, installed in step 1. The kit uses its `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`.
+- `.claude/skills/`: `doc-coauthoring` from anthropics/skills, to write longer docs with you.
+- `templates/`: the repo's `CLAUDE.md`, the issue forms, the pull request template, the coder and QA task prompts, and optional docs (README, architecture, data model, non-functional requirements, ADR) for when the project needs them.
