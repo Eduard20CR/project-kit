@@ -1,0 +1,80 @@
+# Reviews every pull request with Claude Code's built-in /code-review and
+# /security-review, then labels it needs-fix, ready-for-review or needs-human.
+# After 3 rounds of needs-fix it switches to needs-human. It never merges.
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Set one of these two repository secrets (see the kit's README).
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} of ${{ github.repository }}.
+            Its branch is checked out, and its base is origin/${{ github.event.pull_request.base.ref }}.
+
+            1. Run Claude Code's built-in code review on it: /code-review ${{ github.event.pull_request.number }}
+            2. Run the built-in security review on its changes: /security-review
+
+            Do not post comments and do not change files.
+            Return verdict "fix" if any finding is a bug or a security problem that must be fixed before merging, and "ok" if not.
+            Return findings as a Markdown list, one item per finding: file and line, what is wrong, how to fix it, and whether it is a bug, security or a judgement call. Return "No findings." if there are none.
+          claude_args: |
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["fix","ok"]},"findings":{"type":"string"}},"required":["verdict","findings"]}'
+            --allowedTools "Read,Grep,Glob,Skill,Agent,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git merge-base:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
+
+      - name: Post the review and set the labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          set -euo pipefail
+          verdict=$(jq -r '.verdict // empty' <<<"$RESULT" 2>/dev/null || true)
+          if [ -z "$verdict" ]; then
+            echo "The review returned no verdict." >&2
+            exit 1
+          fi
+          jq -r '.findings' <<<"$RESULT" > findings.md
+
+          rounds=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- claude-review: fix -->")) | .id' | wc -l)
+
+          if [ "$verdict" = ok ]; then
+            state=ok; label=ready-for-review; title="Ready for review"
+          elif [ "$rounds" -lt 3 ]; then
+            state=fix; label=needs-fix; title="Needs fix (round $((rounds + 1)) of 3)"
+          else
+            state=human; label=needs-human; title="Needs a human: still failing after 3 fix rounds"
+          fi
+
+          { echo "<!-- claude-review: $state -->"; echo "## Claude review: $title"; echo; cat findings.md; } > comment.md
+          gh pr comment "$PR" --body-file comment.md
+          gh pr edit "$PR" --remove-label needs-fix --remove-label ready-for-review --remove-label needs-human || true
+          gh pr edit "$PR" --add-label "$label"
+          if [ "$state" != fix ]; then
+            gh pr edit "$PR" --add-assignee "$AUTHOR"
+          fi
