@@ -4,8 +4,9 @@ New projects use this folder structure. Folders marked "only if it applies" are 
 
 ```
 .claude/CLAUDE.md           rules for Claude, including the Definition of Done
+.claude/settings.json       Claude Code settings, including the mattpocock-skills plugin
 .claude/skills/             skills for Claude, copied from the kit
-skills-lock.json            skill versions, for `npx skills update`
+skills-lock.json            versions of the copied skills, for `npx skills update`
 .github/workflows/          CI and deploy
 .github/ISSUE_TEMPLATE/     issue forms: epic, story, technical, task, bug, spike, retro
 .github/pull_request_template.md  pull request body: Spanish overview, English detail

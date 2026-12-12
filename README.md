@@ -6,7 +6,15 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 
 ## How it works
 
-1. **Mount it.** From the root of your repo, copy the kit in:
+1. **Mount it.** From the root of your repo, install Matt Pocock's skills as a Claude Code plugin, which updates itself:
+
+   ```bash
+   claude plugin install mattpocock-skills@claude-plugins-official --scope project
+   ```
+
+   This records the plugin in the repo's `.claude/settings.json`, so anyone else who works on the repo runs the same command. If the repo already has copies of Matt's skills in `.claude/skills/`, delete them: with both, every skill loads twice.
+
+   Then copy the kit in:
 
    ```bash
    KIT=path/to/project-kit
@@ -28,5 +36,6 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 
 ## What it includes
 
-- `.claude/skills/`: from mattpocock/skills, `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`; from anthropics/skills, `doc-coauthoring`, to write longer docs with you.
+- The `mattpocock-skills` plugin, installed in step 1. The kit uses its `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`.
+- `.claude/skills/`: `doc-coauthoring` from anthropics/skills, to write longer docs with you.
 - `templates/`: the repo's `CLAUDE.md`, the issue forms, the pull request template, the coder and QA task prompts, and optional docs (README, architecture, data model, non-functional requirements, ADR) for when the project needs them.
