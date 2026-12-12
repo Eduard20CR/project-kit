@@ -21,7 +21,7 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
    mkdir -p .claude/agents .claude/skills .github/workflows
    cp "$KIT/templates/claude-md.md" .claude/CLAUDE.md
    cp "$KIT"/templates/agents/*.md .claude/agents/
-   cp -r "$KIT/templates/skills/plan-sprint" .claude/skills/
+   cp -r "$KIT"/templates/skills/* .claude/skills/
    cp -r "$KIT/templates/issue-templates" .github/ISSUE_TEMPLATE
    cp "$KIT/templates/workflows/claude-review.yml" .github/workflows/
    ```
@@ -37,6 +37,8 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
    - On its own: run `claude --agent master` and give it the milestone link. The master agent takes the sprint's tasks in order and sends each ready one to a coder agent, two at a time, each in its own worktree. A task waits until every task that blocks it is merged.
 
    The review workflow reviews every pull request with `/code-review` and `/security-review` and labels it `ready-for-review` or `needs-fix`. The master agent sends `needs-fix` pull requests back to a coder, up to 3 rounds; after that the label is `needs-human`. Either way the pull request is assigned to you, and you merge it: nothing merges on its own.
+
+5. **Clean up.** Each task leaves a branch and a worktree. After a sprint, type `/clean-branches`: it deletes the merged ones and offers a pull request for any work left behind, after you confirm.
 
 ## Set up GitHub once
 
@@ -59,5 +61,5 @@ The agents and the review workflow need these steps, done by hand once per repo:
 ## What it includes
 
 - The `mattpocock-skills` plugin, installed in step 1. The kit uses its `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`.
-- `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the `plan-sprint` skill, the review workflow, the issue forms, and the README, architecture and data model docs.
+- `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the `plan-sprint` and `clean-branches` skills, the review workflow, the issue forms, and the README, architecture and data model docs.
 - [docs/documents.md](docs/documents.md): which docs a project has and what each one is for.
