@@ -26,6 +26,7 @@ The skills of the `mattpocock-skills` plugin are used as they are. Where the iss
 - Create a new issue, or change docs, requirements or ADRs, only when the user explicitly asks for it:
   - An issue uses the matching form in `.github/ISSUE_TEMPLATE/`, one `type:*` label and, for a story or technical item, a `size:*` and a `priority:*` label. If a label does not exist yet, create it.
   - Docs changes go through a pull request. A changed decision is a new ADR.
+- Only the review workflow sets the `needs-fix`, `ready-for-review` and `needs-human` labels on pull requests.
 
 ## Refining a story or technical item
 
@@ -38,7 +39,7 @@ A story or technical item is detailed right before it is built, when the user as
 
 ## Building a task
 
-One recipe for a task: read the task, write the test in its own commit, write the code, run the checks and open the pull request. The user types `/implement #n` (only the user can start this skill). Then:
+One recipe for a task: read the task, write the test in its own commit, write the code, run the checks and open the pull request. It is used in two ways: by the `coder` agent, which the `master` agent sends (see `.claude/agents/`), or with the user, who types `/implement #n` (only the user can start this skill). With the user:
 
 1. Create the task's branch.
 2. Follow the `implement` skill. It uses the `tdd` skill, which asks the user which seams to test before writing any test.
@@ -53,7 +54,7 @@ What every pull request meets to be done:
 - Acceptance criteria checked.
 - Tests passing in the pipeline.
 - Golden rules respected.
-- Reviewed with `/code-review` and `/security-review`, and approved by the user.
+- Reviewed by the Claude review workflow (`/code-review` and `/security-review`), and approved by the user.
 
 ## Bugs
 
