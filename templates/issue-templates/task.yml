@@ -20,7 +20,7 @@ body:
     id: references
     attributes:
       label: References
-      description: Non-functional requirement and ADR IDs (e.g. NFR-COST-01, ADR-0005).
+      description: ADRs that apply (e.g. ADR-0005).
   - type: textarea
     id: files
     attributes:
