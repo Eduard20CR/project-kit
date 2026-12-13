@@ -6,7 +6,7 @@
 #
 # Tests first: the review starts only when your test workflows have finished
 # on the pull request's latest commit. Put their names on the "workflows:"
-# line below, on one line, exactly as their "name:" says.
+# line below, in double quotes, exactly as their "name:" says.
 # - All passed: Claude reviews it.
 # - One failed: no review, so no Claude usage. It goes back to the coder.
 # - With several test workflows, it waits for all of them and decides once.
@@ -61,101 +61,94 @@ jobs:
       issues: read
       pull-requests: read
     steps:
-      - name: Find the pull request and its tests
-        id: target
+      # 1. Which pull request is this for?
+      - name: Find the pull request
+        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          PR_EVENT: ${{ github.event.pull_request.number }}
-          SHA_EVENT: ${{ github.event.pull_request.head.sha }}
-          BASE_EVENT: ${{ github.event.pull_request.base.ref }}
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
-          DEFAULT: ${{ github.event.repository.default_branch }}
+          PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
           rm -f target.json review.json
-          go() { echo "go=$1" >> "$GITHUB_OUTPUT"; }
-
-          # The test workflows named on the "workflows:" line of this file, on the base branch.
-          names() {
-            gh api "repos/$GH_REPO/contents/.github/workflows/claude-review.yml?ref=$1" --jq .content 2>/dev/null \
-              | base64 -d | sed -n 's/^[[:space:]]*workflows:[[:space:]]*\[\(.*\)\].*/\1/p' | head -1 \
-              | tr ',' '\n' | sed 's/^[[:space:]]*["'"'"']\{0,1\}//; s/["'"'"']\{0,1\}[[:space:]]*$//' | grep -v '^$' || true
-          }
-          active=$(gh api "repos/$GH_REPO/actions/workflows?per_page=100" --jq '.workflows[] | select(.state == "active") | .name')
-
-          if [ "$EVENT" = pull_request ]; then
-            PR=$PR_EVENT; SHA=$SHA_EVENT; BASE=$BASE_EVENT
-            while IFS= read -r name; do
-              if [ -n "$name" ] && grep -qxF -- "$name" <<<"$active"; then
-                echo "The review starts when the \"$name\" workflow finishes."
-                go no; exit 0
-              fi
-            done < <(names "$BASE")
-            TESTS=none
-          else
-            SHA=$RUN_SHA
-            PR=${RUN_PR:-$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')}
-            if [ -z "$PR" ]; then echo "No pull request for $SHA."; go no; exit 0; fi
-            pr_json=$(gh api "repos/$GH_REPO/pulls/$PR")
-            if [ "$(jq -r .state <<<"$pr_json")" != open ] || [ "$(jq -r .head.sha <<<"$pr_json")" != "$SHA" ] \
-               || [ "$(jq -r .draft <<<"$pr_json")" = true ]; then
-              echo "Pull request #$PR is closed, a draft, or has newer commits."
-              go no; exit 0
-            fi
-            BASE=$(jq -r .base.ref <<<"$pr_json")
-
-            # Every test workflow on this commit must be finished. The last one to finish decides.
-            runs=$(gh api "repos/$GH_REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
-              --jq '[.workflow_runs[] | {name, id, status, conclusion, html_url, created_at}]')
-            failed=""
-            while IFS= read -r name; do
-              [ -n "$name" ] && grep -qxF -- "$name" <<<"$active" || continue
-              run=$(jq -c --arg n "$name" '[.[] | select(.name == $n)] | sort_by(.created_at) | last // empty' <<<"$runs")
-              [ -n "$run" ] || continue   # it did not run on this commit
-              if [ "$(jq -r .status <<<"$run")" != completed ]; then
-                echo "\"$name\" is still running; the review waits for it."
-                go no; exit 0
-              fi
-              case "$(jq -r .conclusion <<<"$run")" in
-                success|skipped|neutral) ;;
-                cancelled) echo "\"$name\" was cancelled; no review."; go no; exit 0 ;;
-                *) failed+="- The \"$name\" tests failed: $(jq -r .html_url <<<"$run") (run $(jq -r .id <<<"$run")). Read its log with \`gh run view $(jq -r .id <<<"$run") --log-failed\`, fix the cause, and never skip or weaken a test. (bug)"$'\n' ;;
-              esac
-            done < <(names "$DEFAULT")
-            if [ -n "$failed" ]; then TESTS=failed; printf '%s' "$failed" > tests-failed.md; else TESTS=passed; fi
+          PR=${PR:-$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')}
+          [ -n "$PR" ] || { echo "No pull request for $SHA."; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; }
+          pr=$(gh api "repos/$GH_REPO/pulls/$PR")
+          # Stop if it is closed, a draft, or has a newer commit (that commit gets its own review).
+          if [ "$(jq -r '.state == "open" and .draft == false and .head.sha == env.SHA' <<<"$pr")" != true ]; then
+            echo "Pull request #$PR is closed, a draft, or has a newer commit."
+            echo "go=no" >> "$GITHUB_OUTPUT"; exit 0
           fi
-
           jq -n --argjson pr "$PR" --arg sha "$SHA" '{pr: $pr, sha: $sha}' > target.json
-          {
-            echo "pr=$PR"; echo "sha=$SHA"; echo "base=$BASE"; echo "tests=$TESTS"
-          } >> "$GITHUB_OUTPUT"
-          go yes
+          { echo "pr=$PR"; echo "sha=$SHA"; echo "base=$(jq -r .base.ref <<<"$pr")"; echo "go=yes"; } >> "$GITHUB_OUTPUT"
 
-      - name: Tests failed, so skip the review
-        if: steps.target.outputs.go == 'yes' && steps.target.outputs.tests == 'failed'
+      # 2. Did all the tests finish, and did they pass?
+      #    pull_request: if a test workflow exists, stop here; it starts the review when it finishes.
+      #    workflow_run: a test workflow just finished. If another one still runs, stop here:
+      #    the last one to finish decides.
+      - name: Check the tests
+        id: tests
+        if: steps.pr.outputs.go == 'yes'
         env:
-          PR: ${{ steps.target.outputs.pr }}
-          SHA: ${{ steps.target.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ steps.pr.outputs.sha }}
+          REF: ${{ github.event_name == 'pull_request' && steps.pr.outputs.base || github.event.repository.default_branch }}
         run: |
           set -euo pipefail
+          # The test workflows: the names in double quotes on the "workflows:" line of this file.
+          tests=$(gh api "repos/$GH_REPO/contents/.github/workflows/claude-review.yml?ref=$REF" --jq .content \
+            | base64 -d | grep -m1 'workflows:' | grep -o '"[^"]*"' | tr -d '"' || true)
+          exists=$(gh workflow list --json name --jq '.[].name')
+          result=passed
+          : > tests-failed.md
+          while IFS= read -r name; do
+            [ -n "$name" ] && grep -qxF -- "$name" <<<"$exists" || continue   # not in this repo
+            if [ "$EVENT" = pull_request ]; then
+              echo "The review starts when \"$name\" finishes."; result=waiting; break
+            fi
+            run=$(gh run list --workflow "$name" --commit "$SHA" --event pull_request --limit 1 \
+              --json status,conclusion,databaseId,url --jq '.[0] // empty')
+            [ -n "$run" ] || continue                          # it did not run on this commit
+            if [ "$(jq -r .status <<<"$run")" != completed ]; then
+              echo "\"$name\" is still running."; result=waiting; break
+            fi
+            case "$(jq -r .conclusion <<<"$run")" in
+              success|skipped|neutral) ;;
+              cancelled) echo "\"$name\" was cancelled."; result=waiting; break ;;
+              *) result=failed
+                 id=$(jq -r .databaseId <<<"$run")
+                 echo "- The \"$name\" tests failed: $(jq -r .url <<<"$run"). Read the log with \`gh run view $id --log-failed\`, fix the cause, and never skip or weaken a test. (bug)" >> tests-failed.md ;;
+            esac
+          done <<<"$tests"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      # 3. A test failed: no review. The decide workflow sends it back to the coder.
+      - name: Tests failed, so skip the review
+        if: steps.tests.outputs.result == 'failed'
+        env:
+          PR: ${{ steps.pr.outputs.pr }}
+          SHA: ${{ steps.pr.outputs.sha }}
+        run: |
           jq -n --argjson pr "$PR" --arg sha "$SHA" --rawfile findings tests-failed.md \
             '{pr: $pr, sha: $sha, issues: null, result: {verdict: "tests_failed", findings: $findings}}' > review.json
 
+      # 4. The tests passed (or there are none): Claude reviews it.
       - uses: actions/checkout@v6
-        if: steps.target.outputs.go == 'yes' && steps.target.outputs.tests != 'failed'
+        if: steps.tests.outputs.result == 'passed'
         with:
-          ref: ${{ steps.target.outputs.sha }}
+          ref: ${{ steps.pr.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Use the base branch's Claude settings
         id: settings
-        if: steps.target.outputs.go == 'yes' && steps.target.outputs.tests != 'failed'
+        if: steps.tests.outputs.result == 'passed'
         env:
-          BASE: ${{ steps.target.outputs.base }}
+          BASE: ${{ steps.pr.outputs.base }}
         run: |
           rm -rf .claude .mcp.json CLAUDE.md CLAUDE.local.md
           for path in .claude .mcp.json CLAUDE.md; do
@@ -181,10 +174,10 @@ jobs:
 
       - name: Read the issues it closes
         id: issues
-        if: steps.target.outputs.go == 'yes' && steps.target.outputs.tests != 'failed'
+        if: steps.tests.outputs.result == 'passed'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ steps.target.outputs.pr }}
+          PR: ${{ steps.pr.outputs.pr }}
         run: |
           set -euo pipefail
           rm -rf .review-issues.md
@@ -202,7 +195,7 @@ jobs:
           done
 
       - id: claude
-        if: steps.target.outputs.go == 'yes' && steps.target.outputs.tests != 'failed'
+        if: steps.tests.outputs.result == 'passed'
         uses: anthropics/claude-code-action@v1
         with:
           # A token from `claude setup-token` (see the kit's README).
@@ -210,8 +203,8 @@ jobs:
           github_token: ${{ github.token }}
           # The review rules live in .claude/agents/reviewer.md, taken from the base branch above.
           prompt: |
-            Review pull request #${{ steps.target.outputs.pr }} of ${{ github.repository }}.
-            Its branch is checked out, and its base is origin/${{ steps.target.outputs.base }}.
+            Review pull request #${{ steps.pr.outputs.pr }} of ${{ github.repository }}.
+            Its branch is checked out, and its base is origin/${{ steps.pr.outputs.base }}.
             The issues it closes are in .review-issues.md.
           claude_args: |
             --agent reviewer
@@ -221,11 +214,11 @@ jobs:
             --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch"
 
       - name: Save the result
-        if: steps.target.outputs.go == 'yes' && steps.target.outputs.tests != 'failed'
+        if: steps.tests.outputs.result == 'passed'
         env:
           RESULT: ${{ steps.claude.outputs.structured_output }}
-          PR: ${{ steps.target.outputs.pr }}
-          SHA: ${{ steps.target.outputs.sha }}
+          PR: ${{ steps.pr.outputs.pr }}
+          SHA: ${{ steps.pr.outputs.sha }}
           ISSUES: ${{ steps.issues.outputs.numbers }}
           S1: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           S2: ${{ github.token }}
@@ -243,7 +236,7 @@ jobs:
 
       # target.json says which pull request this run was for, even if the review failed.
       - uses: actions/upload-artifact@v4
-        if: always() && steps.target.outputs.go == 'yes'
+        if: always() && steps.pr.outputs.go == 'yes'
         with:
           name: claude-review
           path: |
