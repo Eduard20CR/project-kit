@@ -26,11 +26,11 @@ Everything in the repo is in English: code, docs, commits and pull requests. The
 - **The user** writes and approves the specs, plans sprints with `plan-sprint`, and merges what comes to them.
 - **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders.
 - **The `coder` agent** builds one task, or fixes one pull request.
-- **The review workflows** run the `reviewer` agent on each pull request, label it, and merge it when every rule in `.claude/pipeline.yml` holds. Only they set `needs-fix`, `needs-human` and `would-auto-merge`.
+- **The review workflow** runs the `reviewer` agent on each pull request, posts what it found, and labels it `needs-fix` or `needs-human`. Only it sets those two labels.
 
 ## Rules
 
-- Never push to `main`. Never merge: only the "Claude decide" workflow merges.
+- Never push to `main`. Never merge: only the user merges.
 - One task, one branch, one pull request. The branch is `task/<n>`.
 - Do not start a task while an issue that blocks it is still open.
 - Create issues, or change docs, requirements or ADRs, only when the user asks. New issues use the forms in `.github/ISSUE_TEMPLATE/`.
@@ -38,7 +38,6 @@ Everything in the repo is in English: code, docs, commits and pull requests. The
 - While coding a task, do not write specs, ADRs or issues. If the change alters what `docs/architecture.md` or `docs/data-model.md` say, update them in the same pull request.
 - Never change an ADR. A changed decision is a new ADR.
 - If a task needs a decision the docs do not cover, or the docs look wrong, do not decide. Comment on the issue, add the `blocked` label and stop.
-- Never change `.claude/pipeline.yml` unless the user asks. It holds the merge rules.
 
 ## Pull requests
 
@@ -78,7 +77,7 @@ The `coder` agent builds tasks on its own. When the user types `/implement #n` (
 - Tests pass in CI.
 - Golden rules respected.
 - Verified with the `verify` skill, with the evidence in the pull request.
-- Passed the review, then merged on its own or by the user.
+- Passed the review, then merged by the user.
 
 ## Bugs
 
