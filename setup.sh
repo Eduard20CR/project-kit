@@ -111,7 +111,11 @@ else
 fi
 
 # --- What is left ---
-ci=$(find .github/workflows -maxdepth 1 -name '*.y*ml' ! -name 'claude-*' 2>/dev/null | head -1)
+ci=""
+for f in $(find .github/workflows -maxdepth 1 -name '*.y*ml' ! -name 'claude-*' 2>/dev/null | sort); do
+  name=$(sed -n 's/^name:[[:space:]]*//p' "$f" | head -1 | sed 's/^["'"'"']//; s/["'"'"'][[:space:]]*$//')
+  ci+="${ci:+, }\"${name:-$(basename "$f")}\""
+done
 
 say ""
 say "Done. Still yours to do:"
@@ -120,7 +124,7 @@ step() { n=$((n + 1)); say "$n. $*"; }
 step "Claude secret: run 'claude setup-token', then 'gh secret set CLAUDE_CODE_OAUTH_TOKEN' and paste the token. Reviews then use your Claude subscription."
 step "Protect main: Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on 'Require a pull request before merging' and 'Block force pushes'. Leave 'Required approvals' at 0."
 if [ -n "$ci" ]; then
-  step "CI: check that $ci runs your tests on every pull request. Without that, nothing merges on its own."
+  step "CI: the review waits for your tests. Put the names of the workflows that run them on the 'workflows:' line of .github/workflows/claude-review.yml. Found: $ci. Each must run on every pull request."
 else
   step "CI: the repo has no test workflow. Ask Claude to write one that runs the tests on every pull request. Without it, nothing merges on its own."
 fi

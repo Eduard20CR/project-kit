@@ -25,7 +25,7 @@ If the task needs a decision the docs do not cover, conflicts with the docs, or 
 ## fix PR #<n>
 
 1. Read what to fix: `gh pr view <n> --json headRefName,comments,commits`. The work is:
-   - the newest comment by `github-actions` that starts with `<!-- claude-review: fix`;
+   - the newest comment by `github-actions` that starts with `<!-- claude-review: fix`. If it says the tests failed, read the failed run's log with the `gh run view` command it gives;
    - the user's review comments (`gh api repos/{owner}/{repo}/pulls/<n>/comments`);
    - comments written after the last commit.
 

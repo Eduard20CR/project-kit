@@ -5,6 +5,7 @@
 #   needs-human       it needs you, and the comment says why
 #   would-auto-merge  it passed every rule, in shadow mode: you still merge it
 # A pull request whose issue is labeled risk:high always gets needs-human.
+# If its tests failed, it was not reviewed, and it gets needs-fix.
 # In "on" mode, a pull request that passes every rule is merged here.
 #
 # Security: this workflow always runs from the default branch, so a pull
@@ -26,9 +27,11 @@ permissions: {}
 
 jobs:
   decide:
+    # The review runs on a pull request, or after the tests (workflow_run, from the default branch).
     if: >-
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      (github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      github.event.workflow_run.event == 'workflow_run'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -51,15 +54,31 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           PR_FROM_EVENT: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
         run: |
           set -euo pipefail
 
           # Which pull request, and is this still its latest commit?
-          PR=${PR_FROM_EVENT:-$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')}
+          if [ "$RUN_EVENT" = workflow_run ]; then
+            # The review ran after the tests, from the default branch's workflow,
+            # so its target.json can be trusted to name the pull request.
+            if [ ! -f target.json ]; then echo "The review did not run for a pull request."; exit 0; fi
+            PR=$(jq -r .pr target.json); SHA=$(jq -r .sha target.json)
+          else
+            PR=${PR_FROM_EVENT:-$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')}
+          fi
           if [ -z "$PR" ]; then echo "No pull request for $SHA."; exit 0; fi
           pr_json=$(gh api "repos/$GH_REPO/pulls/$PR")
           if [ "$(jq -r .state <<<"$pr_json")" != open ] || [ "$(jq -r .head.sha <<<"$pr_json")" != "$SHA" ]; then
             echo "Pull request #$PR is closed or has newer commits; their own review decides."
+            exit 0
+          fi
+          # Two test workflows that finish together can start two reviews of the same commit.
+          # Count a fix round only once per commit.
+          if gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+               --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]' \
+               | grep -qxF -- "<!-- claude-review: fix sha=$SHA -->"; then
+            echo "This commit was already sent back to the coder."
             exit 0
           fi
           AUTHOR=$(jq -r .user.login <<<"$pr_json")
@@ -92,7 +111,7 @@ jobs:
               '[.closingIssuesReferences[] | select(.url | ascii_downcase | startswith($prefix | ascii_downcase)) | .number] | sort')
           REVIEWED_ISSUES=$(jq -c '.issues // null' review.json 2>/dev/null || echo null)
           goal_missed=false
-          if [ "$ISSUES" != "[]" ] && [ "$(jq -r '.goal_met // false' <<<"$RESULT")" != true ]; then goal_missed=true; fi
+          if [ "$VERDICT" != tests_failed ] && [ "$ISSUES" != "[]" ] && [ "$(jq -r '.goal_met // false' <<<"$RESULT")" != true ]; then goal_missed=true; fi
 
           reasons=()
           state=""
@@ -112,7 +131,7 @@ jobs:
           REMOVED=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[] | select(.status == "removed") | .filename')
           if grep -Eiq '(^|/)(tests?|__tests__|specs?)/|[._-](test|spec)s?\.' <<<"$REMOVED"; then tampered=true; fi
 
-          if [ -z "$state" ] && { [ "$VERDICT" = fix ] || [ "$tampered" = true ] || [ "$goal_missed" = true ]; }; then
+          if [ -z "$state" ] && { [ "$VERDICT" = fix ] || [ "$VERDICT" = tests_failed ] || [ "$tampered" = true ] || [ "$goal_missed" = true ]; }; then
             if [ "$tampered" = true ]; then
               [ "$(cat findings.md)" != "No findings." ] || : > findings.md
               printf '\n- Tests or checks were skipped, disabled, deleted or loosened. Make them pass for real instead. (security)\n' >> findings.md
@@ -126,6 +145,7 @@ jobs:
             if [ "$rounds" -lt 3 ]; then
               state=fix
               title="Needs fix (round $((rounds + 1)) of 3)"
+              [ "$VERDICT" != tests_failed ] || title="Tests failed, so it was not reviewed (round $((rounds + 1)) of 3)"
             else
               state=human
               reasons+=("It still has problems after 3 fix rounds.")

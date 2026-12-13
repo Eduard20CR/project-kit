@@ -72,7 +72,7 @@ At the end, the script lists these steps:
 
 1. **Claude secret.** Run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` and paste the token. Reviews then run on your Claude subscription, not on paid API credits. The token lasts one year.
 2. **Protect main.** Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on "Require a pull request before merging" and "Block force pushes". Leave "Required approvals" at 0, or GitHub blocks every merge the workflow makes.
-3. **CI.** The repo needs a workflow that runs its tests on every pull request. Without one, nothing merges on its own. If it has none, ask Claude to write it. Merges made by the workflow do not start other workflows, so a deploy on push to `main` must also run by hand or on a schedule.
+3. **CI.** The repo needs workflows that run its tests on every pull request. Without them, nothing merges on its own. If it has none, ask Claude to write one. Then put their names (the `name:` at the top of each file) on the `workflows:` line of `.github/workflows/claude-review.yml`, for example `workflows: ["Unit tests", "E2E tests"]`. Merges made by the workflow do not start other workflows, so a deploy on push to `main` must also run by hand or on a schedule.
 4. **In Claude Code:** type `/setup-matt-pocock-skills` and choose GitHub. If it offers triage labels (`needs-triage`, `ready-for-agent` and others), the kit does not use them. Then ask Claude to fill in the "This project" part of `.claude/skills/verify/SKILL.md`: how to run the checks, start the app and try a feature.
 5. **Commit** the new files on a branch and open a pull request.
 
@@ -112,6 +112,14 @@ The coder and the reviewer use the same model (`model: opus` in both agent files
 
 ## How a pull request merges
 
+First your tests run, each workflow on its own, as always. The review waits until all of them finish on the pull request's latest commit:
+
+- **All passed:** Claude reviews it, once.
+- **One failed:** no review, so it uses none of your Claude plan. It goes back to a coder with the link to the failed tests.
+- **No test workflow listed in `claude-review.yml` exists:** Claude reviews it right away, and it never merges on its own.
+
+The test names live in `claude-review.yml` and not in `pipeline.yml`, because GitHub reads them before it opens any file.
+
 Each pull request is reviewed by the `reviewer` agent: `/code-review`, `/security-review`, and a check against the issue it closes. The workflow takes the agent from `main`, so a pull request cannot change its own review rules. The issue is read from GitHub, so a pull request cannot change its own goal.
 
 If the review finds a problem, or a criterion is not met, the pull request gets `needs-fix` and goes back to a coder. After 3 rounds it comes to you.
@@ -143,7 +151,7 @@ These rules live in `.claude/pipeline.yml`. It starts in `shadow` mode: a pull r
 | `skills/verify` | Proves a change works, with real output. |
 | `skills/clean-branches` | Deletes merged branches and saves leftover work. |
 | `skills/check-docs` | Fixes docs that no longer match the code. |
-| `workflows/claude-review.yml` | Runs the reviewer on each pull request. Read-only. |
+| `workflows/claude-review.yml` | Runs the reviewer on each pull request, after its tests pass. Read-only. |
 | `workflows/claude-decide.yml` | Labels each pull request and merges the safe ones. |
 | `pipeline.yml` | The merge rules. |
 | `issue-templates/` | Forms for epic, story, technical item, task, bug, spike and retro. |
