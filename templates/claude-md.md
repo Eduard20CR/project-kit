@@ -24,9 +24,9 @@ Everything in the repo is in English: code, docs, commits and pull requests. The
 ## Who does what
 
 - **The user** writes and approves the specs, plans sprints with `plan-sprint`, and merges what comes to them.
-- **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders.
-- **The `coder` agent** builds one task, or fixes one pull request.
-- **The review workflow** runs the `reviewer` agent on each pull request, posts what it found, and labels it `needs-fix` or `needs-human`. Only it sets those two labels.
+- **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders. When the three reviewers say ok, it pushes the work and opens the pull request. Only it sets the `needs-fix` and `needs-human` labels.
+- **The `coder` agent** builds one task, or fixes it. It finishes only when the tests and the lint pass.
+- **The `security-reviewer`, `design-reviewer` and `code-reviewer` agents** check each finished task before it is pushed. They only read.
 
 ## Rules
 
@@ -48,7 +48,7 @@ The body has, in this order:
 3. A `## Verification` section with the evidence from the `verify` skill.
 4. `Closes #<n>`.
 
-The review checks the pull request against that issue's acceptance criteria. Do all of them, and nothing the issue does not ask for.
+The reviewers check the work against that issue's acceptance criteria. Do all of them, and nothing the issue does not ask for.
 
 Before pushing, run the project's checks that apply (lint, typecheck, tests, build).
 
