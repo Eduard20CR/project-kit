@@ -1,6 +1,7 @@
 # Runs after "Claude review". Reads its result and the rules in
 # .claude/pipeline.yml, then labels the pull request:
-#   needs-fix         the review found something; a coder fixes it (3 rounds at most)
+#   needs-fix         the review found something, or it does not yet do what its
+#                     issue asks; a coder fixes it (3 rounds at most)
 #   needs-human       it needs you, and the comment says why
 #   would-auto-merge  it passed every rule, in shadow mode: you still merge it
 # In "on" mode, a pull request that passes every rule is merged here.
@@ -61,6 +62,7 @@ jobs:
             exit 0
           fi
           AUTHOR=$(jq -r .user.login <<<"$pr_json")
+          BRANCH=$(jq -r .head.ref <<<"$pr_json")
           BASE=$(jq -r .base.ref <<<"$pr_json")
           LINES=$(jq '.additions + .deletions' <<<"$pr_json")
 
@@ -81,6 +83,15 @@ jobs:
           fi
           VERDICT=$(jq -r '.verdict // empty' <<<"$RESULT")
           jq -r '.findings // "No findings."' <<<"$RESULT" > findings.md
+          jq -r '.goal // empty' <<<"$RESULT" > goal.md
+
+          # Its goal: the issues it closes, read from GitHub now, not from its description.
+          ISSUES=$(gh pr view "$PR" --json closingIssuesReferences \
+            | jq -c --arg prefix "$GITHUB_SERVER_URL/$GH_REPO/issues/" \
+              '[.closingIssuesReferences[] | select(.url | ascii_downcase | startswith($prefix | ascii_downcase)) | .number] | sort')
+          REVIEWED_ISSUES=$(jq -c '.issues // null' review.json 2>/dev/null || echo null)
+          goal_missed=false
+          if [ "$ISSUES" != "[]" ] && [ "$(jq -r '.goal_met // false' <<<"$RESULT")" != true ]; then goal_missed=true; fi
 
           reasons=()
           state=""
@@ -100,10 +111,14 @@ jobs:
           REMOVED=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[] | select(.status == "removed") | .filename')
           if grep -Eiq '(^|/)(tests?|__tests__|specs?)/|[._-](test|spec)s?\.' <<<"$REMOVED"; then tampered=true; fi
 
-          if [ -z "$state" ] && { [ "$VERDICT" = fix ] || [ "$tampered" = true ]; }; then
+          if [ -z "$state" ] && { [ "$VERDICT" = fix ] || [ "$tampered" = true ] || [ "$goal_missed" = true ]; }; then
             if [ "$tampered" = true ]; then
               [ "$(cat findings.md)" != "No findings." ] || : > findings.md
               printf '\n- Tests or checks were skipped, disabled, deleted or loosened. Make them pass for real instead. (security)\n' >> findings.md
+            fi
+            if [ "$goal_missed" = true ]; then
+              [ "$(cat findings.md)" != "No findings." ] || : > findings.md
+              printf '\n- It does not yet do everything its issue asks, or it does more than that: see Goal below. Do what is missing and take out what the issue does not ask for. (bug)\n' >> findings.md
             fi
             rounds=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
               --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- claude-review: fix")) | .id' | wc -l)
@@ -118,6 +133,14 @@ jobs:
 
           # The review passed: can it merge on its own?
           if [ -z "$state" ]; then
+            if [ "$ISSUES" = "[]" ]; then
+              reasons+=("It closes no issue, so there is no goal to check it against.")
+            elif [ "$REVIEWED_ISSUES" != "$ISSUES" ]; then
+              reasons+=("The issues it closes changed after the review, so the review checked a different goal.")
+            fi
+            if [[ "$BRANCH" =~ ^task/([0-9]+)$ ]] && ! jq -e --argjson n "${BASH_REMATCH[1]}" 'index($n) != null' <<<"$ISSUES" >/dev/null; then
+              reasons+=("Its branch is $BRANCH, but it does not close #${BASH_REMATCH[1]}.")
+            fi
             [ "$(jq -r '.evidence_ok // false' <<<"$RESULT")" = true ] || reasons+=("The description does not show the verification evidence.")
             [ "$(jq -r '.sensitive | if . == null then true else . end' <<<"$RESULT")" = false ] || reasons+=("The review says it touches sensitive logic (auth, payments, data or infrastructure).")
             [ "$LINES" -le "$MAX_LINES" ] || reasons+=("It changes $LINES lines; the limit is $MAX_LINES.")
@@ -164,6 +187,12 @@ jobs:
             echo
             for reason in "${reasons[@]}"; do echo "- $reason"; done
             [ "${#reasons[@]}" -eq 0 ] || echo
+            if [ -s goal.md ]; then
+              echo "### Goal"
+              echo
+              cat goal.md
+              echo
+            fi
             echo "### Findings"
             echo
             cat findings.md
