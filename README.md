@@ -59,8 +59,12 @@ Then, in Claude Code:
    gh label create needs-human --color B60205 --description "Needs the user: the comment says why" --force
    gh label create would-auto-merge --color 0E8A16 --description "Passed every rule (shadow mode): the user merges" --force
    gh label create blocked --color FBCA04 --description "Needs a decision from the user" --force
-   gh label create type:task --color 1D76DB --force
+   for t in epic story technical task bug spike retro; do gh label create "type:$t" --color 1D76DB --force; done
+   for s in S M L; do gh label create "size:$s" --color C5DEF5 --force; done
+   for p in high medium low; do gh label create "priority:$p" --color F9D0C4 --force; done
    ```
+
+   The issue forms only add a label that already exists, so create them all now. If `/setup-matt-pocock-skills` offers triage labels (`needs-triage`, `ready-for-agent` and others), the kit does not use them.
 
 3. **Protect main.** Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on "Require a pull request before merging" and "Block force pushes". Leave "Required approvals" at 0, or GitHub blocks every merge the workflow makes.
 4. **CI.** The repo needs a workflow that runs its tests on every pull request. Without one, nothing merges on its own. If it has none, ask Claude to write it. Merges made by the workflow do not start other workflows, so a deploy on push to `main` must also run by hand or on a schedule.
