@@ -14,7 +14,7 @@ You get one job: `task #<n>` or `fix PR #<n>`. No user is present, so decide on 
 
 1. Read the issue: `gh issue view <n> --comments`. A comment may hold the user's answer to an earlier `blocked`.
 2. Claim the branch `task/<n>`. If `git ls-remote --exit-code --heads origin task/<n>` finds it, someone has it: reply only `taken #<n>` and stop. If not: `git fetch origin main && git switch -c task/<n> origin/main`.
-3. Use the `tdd` skill. Pick the seams to test yourself, from the acceptance criteria. Commit each failing test on its own, before the code that makes it pass.
+3. Use the `tdd` skill, at the seams the issue lists under "Seams to test". If it lists none, pick them yourself from the acceptance criteria. If the issue is a bug (`type:bug`), use the `diagnosing-bugs` skill instead: it reproduces the bug in a failing test first. Commit each failing test on its own, before the code that makes it pass.
 4. Use the `verify` skill: run the checks until they pass, try the change like a person would, and keep the evidence.
 5. Push with `git push -u origin HEAD`. If it is refused because the branch exists, reply only `taken #<n>` and stop. Open the pull request with `gh pr create`, with the body `CLAUDE.md` describes, the seams you tested, and `Closes #<n>`.
 6. Reply only `PR #<number>`.

@@ -59,7 +59,7 @@ When the user asks (for example, "refine #12"):
 
 1. Use the `grilling` skill. Ask the user questions until nothing is unclear.
 2. Write the acceptance criteria and what is out of scope in the issue.
-3. Create its tasks as sub-issues, with the task form. One pull request each. Do not add them to a sprint: the user does that with `plan-sprint`.
+3. Create its tasks as sub-issues, with the task form. One pull request each. Agree with the user the seams to test in each one: the places where tests check what the code does from outside (the `tdd` skill explains them). Do not add them to a sprint: the user does that with `plan-sprint`.
 4. If it comes out size `L`, propose splitting it.
 
 ## Building a task with the user
@@ -67,7 +67,7 @@ When the user asks (for example, "refine #12"):
 The `coder` agent builds tasks on its own. When the user types `/implement #n` (only the user can start it):
 
 1. Create the branch `task/<n>`.
-2. Follow the `implement` skill. Its `tdd` skill asks the user which seams to test.
+2. Follow the `implement` skill. Its `tdd` skill uses the task's seams, or asks the user if it has none.
 3. Commit each failing test on its own, before the code that makes it pass.
 4. Run the checks and the `verify` skill.
 5. Open the pull request as in "Pull requests".

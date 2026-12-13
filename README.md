@@ -75,7 +75,7 @@ Stories stay short until they enter a sprint.
 
 ## Each sprint
 
-1. **Refine.** For each story you want, say "refine #12". Claude asks questions, writes the acceptance criteria and creates the tasks.
+1. **Refine.** For each story you want, say "refine #12". Claude asks questions, writes the acceptance criteria and creates the tasks, each with the seams to test.
 2. **Plan.** Type `/plan-sprint`. It shows the tasks in order, with what blocks what. You confirm, and it creates the milestone.
 3. **Build.** Run `claude --agent master` and give it the milestone link. To build one hard task with Claude yourself, type `/implement #n` instead.
 4. **Review what comes to you.** Pull requests labeled `needs-human` or `would-auto-merge`. The comment on each says why.
@@ -128,7 +128,7 @@ These rules live in `.claude/pipeline.yml`. It starts in `shadow` mode: a pull r
 | `issue-templates/` | Forms for epic, story, technical item, task, bug, spike and retro. |
 | `readme.md`, `architecture.md`, `data-model.md` | Doc templates for the project. |
 
-From Matt's plugin, the kit uses `setup-matt-pocock-skills`, `grill-with-docs`, `to-tickets`, `implement` and `tdd`.
+From Matt's plugin, the kit uses `setup-matt-pocock-skills`, `grill-with-docs`, `to-tickets`, `implement`, `tdd` and `diagnosing-bugs`. The coder uses `tdd` (or `diagnosing-bugs` for a bug), because only a person can start `implement`.
 
 ## The docs of a project
 

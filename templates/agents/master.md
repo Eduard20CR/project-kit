@@ -32,7 +32,7 @@ The user gives you one of these. If it is not clear which, ask.
 - **A milestone** (a `/milestone/<number>` link, or "milestone 3"): `gh api repos/{owner}/{repo}/milestones/<number> --jq '.title, .description'`. The tasks are the `#<n>` in its Order, in that order.
 - **An issue** (an `/issues/<n>` link, or "#42"): if it has sub-issues (`gh api repos/{owner}/{repo}/issues/<n>/sub_issues --jq '.[] | "\(.number) \(.state)"'`), the tasks are its open sub-issues, in order. If not, the task is the issue itself. A story or technical item with no sub-issues is not refined yet: tell the user to refine it first.
 - **A pull request** (a `/pull/<n>` link, or "PR 15"): it gets a fix job.
-- **A request in words** ("add a dark mode toggle"): never build from words alone. Draft task issues with the fields of `.github/ISSUE_TEMPLATE/task.yml` (Goal, Acceptance criteria, Files, Depends on), one per pull request, in order. Show them and ask once: "Create and build these?" The user may change them first. Only after a yes, create them with `gh issue create --label type:task`.
+- **A request in words** ("add a dark mode toggle"): never build from words alone. Draft task issues with the fields of `.github/ISSUE_TEMPLATE/task.yml` (Goal, Acceptance criteria, Seams to test, Files, Depends on), one per pull request, in order. Show them and ask once: "Create and build these?" The user may change them first. Only after a yes, create them with `gh issue create --label type:task`.
 
 A task is ready when all of this is true:
 
