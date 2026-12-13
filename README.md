@@ -4,9 +4,9 @@ A kit you add to any repo so Claude Code builds it with you, in sprints.
 
 - You plan. Claude builds, reviews and fixes.
 - The backlog lives in GitHub issues, not in files.
-- Every change is a pull request. Claude reviews it before pushing it, and you merge it.
+- Every change is a pull request. Claude reviews it before pushing it. Safe ones merge on their own, and you merge the rest.
 
-It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and build, and three reviewer agents to check the work in your own Claude Code session.
+It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and build, three reviewer agents to check the work and an approver agent to decide who merges it, all in your own Claude Code session.
 
 ## The big picture
 
@@ -14,7 +14,7 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 2. **You plan a sprint.** Refine the stories into tasks, then `/plan-sprint` makes a milestone.
 3. **The master builds it.** Give it the milestone link. A coder agent builds each task and makes its tests and lint pass.
 4. **Three reviewers check each task.** Security, design and code. Problems go back to the coder, up to 3 times. Only then is it pushed as a pull request.
-5. **You merge.** Pull requests that pass the review wait for you.
+5. **The approver decides who merges.** Safe ones merge on their own. The rest wait for you.
 6. **You close the sprint.** `/clean-branches` and `/check-docs` tidy up.
 
 ## Set up a repo (once)
@@ -84,7 +84,7 @@ Stories stay short until they enter a sprint.
 1. **Refine.** For each story you want, say "refine #12". Claude asks questions, writes the acceptance criteria and creates the tasks, each with the seams to test.
 2. **Plan.** Type `/plan-sprint`. It shows the tasks in order, with what blocks what. You confirm, and it creates the milestone.
 3. **Build.** Run `claude --agent master` and give it the milestone link. To build one hard task with Claude yourself, type `/implement #n` instead.
-4. **Merge.** Pull requests labeled `needs-human` passed the review. Ones labeled `needs-fix` are drafts that still failed after 3 rounds.
+4. **Merge.** Pull requests labeled `needs-human` passed the review and wait for you. Ones labeled `needs-fix` are drafts that still failed after 3 rounds.
 5. **Close.** Type `/clean-branches` to delete merged branches, then `/check-docs` to fix docs that no longer match the code. Fill in a Retro issue if you want one.
 
 ## The master
@@ -96,11 +96,11 @@ The master is the one place to start building. Give it any of these:
 - **A pull request:** "fix PR 15". A coder fixes your comments, and the reviewers check it again.
 - **Words:** "add a dark mode toggle". It writes the task issues, shows them to you, and builds only after you say yes.
 
-It runs two coders at a time, each in its own folder (a git worktree next to your repo). It never merges.
+It runs two coders at a time, each in its own folder (a git worktree next to your repo). It merges only what the approver says is safe.
 
 Before a task starts, the master gives it a risk label: `risk:low` (text, styles, docs), `risk:medium` (normal changes) or `risk:high` (login, payments, personal data, migrations, infrastructure). High risk gets a closer security review. You can change the label yourself before it starts.
 
-The coder and the three reviewers use the same model (`model: opus` in each agent file). A weaker reviewer rejects good code and causes extra fix rounds. To change the model, change all four.
+The coder, the three reviewers and the approver use the same model (`model: opus` in each agent file). A weaker reviewer rejects good code and causes extra fix rounds. To change the model, change all five.
 
 ## How the work is reviewed
 
@@ -112,7 +112,16 @@ Everything runs in your Claude Code session, on your computer or in the cloud, w
    - `design-reviewer`: does what the issue asks, follows the architecture and the ADRs.
    - `code-reviewer`: bugs, tests that prove the work, clear names.
 3. If any of them finds a problem, the master sends it back to the coder, up to 3 times.
-4. When all three say ok, the master pushes the branch, opens the pull request and labels it `needs-human`. After 3 rounds it opens a draft labeled `needs-fix`.
+4. When all three say ok, the master asks the `approver` and opens the pull request. After 3 rounds it opens a draft labeled `needs-fix`.
+5. The approver answers `merge` or `human`. On `merge`, the master merges it. On `human`, it labels it `needs-human` for you, with the reason.
+
+These always go to you, whatever the approver thinks:
+
+- **High risk:** the issue is labeled `risk:high`.
+- **Sensitive parts:** login, permissions, payments or users' personal data.
+- **Big change:** more than 300 changed lines. To change the limit, change the number in `approver.md`.
+
+Pull requests you asked the master to fix ("fix PR 15") always come back to you.
 
 To add a reviewer, add its agent file to `.claude/agents/` and its name to step 4 of `master.md`.
 
@@ -127,6 +136,7 @@ To add a reviewer, add its agent file to `.claude/agents/` and its name to step 
 | `agents/security-reviewer.md` | Checks a finished task for security problems. |
 | `agents/design-reviewer.md` | Checks a finished task against its issue and the architecture. |
 | `agents/code-reviewer.md` | Checks a finished task for bugs and weak tests. |
+| `agents/approver.md` | Decides if a reviewed task merges on its own or waits for you. |
 | `skills/plan-sprint` | Creates a sprint milestone. |
 | `skills/verify` | Proves a change works, with real output. |
 | `skills/clean-branches` | Deletes merged branches and saves leftover work. |
