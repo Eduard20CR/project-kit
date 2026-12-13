@@ -37,7 +37,11 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 
 4. **Build and review.** Each task becomes one branch and one pull request, in one of two ways:
    - With you, for the hard ones: type `/implement #n`.
-   - On its own: run `claude --agent master` and give it the milestone link. The master agent takes the sprint's tasks in order and sends each ready one to a coder agent, two at a time, each in its own worktree. A task waits until every task that blocks it is merged.
+   - On its own: run `claude --agent master` and tell it what to do. It sends the work to coder agents, two at a time, each in its own worktree, and follows every pull request through review:
+     - A sprint: "run https://github.com/you/repo/milestone/3". It follows the sprint's order, and a task waits until every task that blocks it is merged.
+     - One issue: "do #42". If it has sub-issues, it does those in order.
+     - A pull request: "fix PR 15". A coder addresses its review findings and your comments.
+     - Something in words: "add a dark mode toggle". It drafts the task issues, shows them to you, and builds them only after you say yes.
 
    Every pull request is reviewed with `/code-review` and `/security-review`. If the review finds a problem, it is labeled `needs-fix` and the master sends it back to a coder, up to 3 rounds. If it passes, it merges on its own only when all of this holds; if not, it is labeled `needs-human`, assigned to you, and the comment says why:
    - The project's CI checks ran and passed.
