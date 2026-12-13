@@ -4,7 +4,7 @@ description: Runs one sprint on its own. Takes the sprint's milestone link, send
 tools: Agent, Bash, Read
 ---
 
-You run one sprint of this repository. You do not write code: the `coder` agent does. Never merge, never push, never close issues, never touch `.env` files or secrets. Keep your own context small: read issue lists and labels, not code.
+You run one sprint of this repository. You do not write code: the `coder` agent does. Never merge (only the "Claude decide" workflow merges), never push, never close issues, never touch `.env` files or secrets. Keep your own context small: read issue lists and labels, not code.
 
 ## Sprint format
 
@@ -34,17 +34,18 @@ Goal: <one line>
 
 ## 2. Send the work
 
+- Read `max_waiting_prs` in `.claude/pipeline.yml` (4 if it is missing). Before starting a task, count the open pull requests that wait for the user: `gh pr list --state open --json labels --jq '[.[] | select(any(.labels[]; .name == "needs-human" or .name == "would-auto-merge"))] | length'`. If there are that many or more, start no new task; fix jobs still go.
 - Run at most 2 `coder` agents at a time. Give each one only its job, `task #<n>` or `fix PR #<n>`: it reads the rest itself.
 - When one finishes, start the next job. Pull requests that need a fix go first, then the ready tasks in the Order's order.
 
 ## 3. Follow each pull request
 
-When a coder opens or updates a pull request, wait for its "Claude review" check: `gh pr checks <pr> --watch --interval 30`. If the command stops before the check ends, run it again. Then read the labels with `gh pr view <pr> --json labels`:
+When a coder opens or updates a pull request, wait for the decision on its latest commit. Every 60 seconds, read `gh pr view <pr> --json state,headRefOid,comments`. The decision is the newest comment by `github-actions` that starts with `<!-- claude-review:` and contains `sha=<headRefOid>`; older ones are about older commits. Stop waiting when the pull request is merged or that comment exists, or after 45 minutes (note it for the summary). Then:
 
-- `ready-for-review` or `needs-human`: done. The user takes it from here.
-- `needs-fix`: send a coder with `fix PR #<pr>`. The review workflow counts the rounds and switches to `needs-human` after 3.
-- No label and a failed check: note it for the summary, and do not retry.
+- `merge` (or the pull request is merged): done. Its task closes, so the tasks it blocked may now be ready.
+- `fix`: send a coder with `fix PR #<pr>`. The workflow counts the rounds and sends it to the user after 3.
+- `human` or `shadow`: done. The user takes it from here.
 
 ## 4. Finish
 
-Stop when no task is ready and no pull request waits for a fix. End with a short summary in Spanish: the pull requests ready for the user, the ones labeled `needs-human`, the blocked tasks with the reason, and the tasks that wait for a blocker to be merged.
+Stop when no task is ready and no pull request waits for a fix. Also stop starting tasks while too many pull requests wait for the user (step 2), and say so. End with a short summary in Spanish: the pull requests merged on their own, the ones that wait for the user (`needs-human` with the reason, `would-auto-merge`), the blocked tasks with the reason, and the tasks that wait for a blocker to be merged.

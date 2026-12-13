@@ -1,0 +1,184 @@
+# Runs after "Claude review". Reads its result and the rules in
+# .claude/pipeline.yml, then labels the pull request:
+#   needs-fix         the review found something; a coder fixes it (3 rounds at most)
+#   needs-human       it needs you, and the comment says why
+#   would-auto-merge  it passed every rule, in shadow mode: you still merge it
+# In "on" mode, a pull request that passes every rule is merged here.
+#
+# Security: this workflow always runs from the default branch, so a pull
+# request cannot change its rules, and it never checks out or runs the pull
+# request's code. A pull request that changes .github/ or .claude/ is a
+# protected path, so it always goes to you.
+name: Claude decide
+
+on:
+  workflow_run:
+    workflows: ["Claude review"]
+    types: [completed]
+
+concurrency:
+  group: claude-decide-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  decide:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: claude-review
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          PR_FROM_EVENT: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+
+          # Which pull request, and is this still its latest commit?
+          PR=${PR_FROM_EVENT:-$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')}
+          if [ -z "$PR" ]; then echo "No pull request for $SHA."; exit 0; fi
+          pr_json=$(gh api "repos/$GH_REPO/pulls/$PR")
+          if [ "$(jq -r .state <<<"$pr_json")" != open ] || [ "$(jq -r .head.sha <<<"$pr_json")" != "$SHA" ]; then
+            echo "Pull request #$PR is closed or has newer commits; their own review decides."
+            exit 0
+          fi
+          AUTHOR=$(jq -r .user.login <<<"$pr_json")
+          BASE=$(jq -r .base.ref <<<"$pr_json")
+          LINES=$(jq '.additions + .deletions' <<<"$pr_json")
+
+          # The rules, always from the base branch.
+          config=$(gh api "repos/$GH_REPO/contents/.claude/pipeline.yml?ref=$BASE" --jq .content 2>/dev/null | base64 -d 2>/dev/null | yq -o=json '.' 2>/dev/null || true)
+          [ -n "$config" ] || config='{}'
+          MODE=$(jq -r '.auto_merge | if . == true then "on" elif . == null or . == false then "off" else . end' <<<"$config")
+          MAX_LINES=$(jq -r '.max_lines // 300' <<<"$config")
+          mapfile -t PROTECTED < <(jq -r '(.protected_paths // [])[]' <<<"$config")
+
+          # The review's result.
+          RESULT='{}'
+          if [ -f review.json ] && [ "$(jq -r .sha review.json)" = "$SHA" ]; then
+            RESULT=$(jq -c .result review.json)
+          elif [ "$CONCLUSION" != failure ] && [ "$CONCLUSION" != timed_out ]; then
+            echo "The review did not run (conclusion: $CONCLUSION)."
+            exit 0
+          fi
+          VERDICT=$(jq -r '.verdict // empty' <<<"$RESULT")
+          jq -r '.findings // "No findings."' <<<"$RESULT" > findings.md
+
+          reasons=()
+          state=""
+          if [ -z "$VERDICT" ]; then
+            state=human
+            reasons+=("The review did not finish, so nothing was checked.")
+          fi
+
+          # Tests or checks skipped, disabled or deleted.
+          tampered=false
+          [ "$(jq -r '.tests_weakened // false' <<<"$RESULT")" = true ] && tampered=true
+          tamper_re='\.(skip|only)\(|\b(xit|xdescribe|xtest|fit|fdescribe)\(|@(Disabled|Ignore)\b|pytest\.mark\.(skip|xfail)|unittest\.skip|t\.Skip\(|eslint-disable|@ts-(ignore|nocheck|expect-error)|#[[:space:]]*(noqa|type:[[:space:]]*ignore|pragma: no cover)|#\[ignore\]|passWithNoTests'
+          DIFF=$(gh pr diff "$PR")
+          ADDED=$(grep -E '^\+' <<<"$DIFF" | grep -v '^+++' || true)
+          if grep -Eq "$tamper_re" <<<"$ADDED"; then tampered=true; fi
+          FILES=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
+          REMOVED=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[] | select(.status == "removed") | .filename')
+          if grep -Eiq '(^|/)(tests?|__tests__|specs?)/|[._-](test|spec)s?\.' <<<"$REMOVED"; then tampered=true; fi
+
+          if [ -z "$state" ] && { [ "$VERDICT" = fix ] || [ "$tampered" = true ]; }; then
+            if [ "$tampered" = true ]; then
+              [ "$(cat findings.md)" != "No findings." ] || : > findings.md
+              printf '\n- Tests or checks were skipped, disabled, deleted or loosened. Make them pass for real instead. (security)\n' >> findings.md
+            fi
+            rounds=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- claude-review: fix")) | .id' | wc -l)
+            if [ "$rounds" -lt 3 ]; then
+              state=fix
+              title="Needs fix (round $((rounds + 1)) of 3)"
+            else
+              state=human
+              reasons+=("It still has problems after 3 fix rounds.")
+            fi
+          fi
+
+          # The review passed: can it merge on its own?
+          if [ -z "$state" ]; then
+            [ "$(jq -r '.evidence_ok // false' <<<"$RESULT")" = true ] || reasons+=("The description does not show the verification evidence.")
+            [ "$(jq -r '.sensitive | if . == null then true else . end' <<<"$RESULT")" = false ] || reasons+=("The review says it touches sensitive logic (auth, payments, data or infrastructure).")
+            [ "$LINES" -le "$MAX_LINES" ] || reasons+=("It changes $LINES lines; the limit is $MAX_LINES.")
+            hits=()
+            while IFS= read -r file; do
+              [ -n "$file" ] || continue
+              for pattern in "${PROTECTED[@]}"; do
+                # shellcheck disable=SC2053
+                if [[ "$file" == $pattern ]]; then hits+=("$file"); break; fi
+              done
+            done <<<"$FILES"
+            [ "${#hits[@]}" -eq 0 ] || reasons+=("It changes protected paths: $(printf '%s, ' "${hits[@]:0:5}" | sed 's/, $//').")
+
+            # The project's own checks (CI) must all pass, and at least one must exist.
+            for _ in $(seq 1 60); do
+              runs=$(gh api "repos/$GH_REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "Claude review")]')
+              [ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" -eq 0 ] && break
+              sleep 30
+            done
+            if [ "$(jq length <<<"$runs")" -eq 0 ]; then
+              reasons+=("No CI checks ran on it, so its tests are not proven.")
+            elif [ "$(jq '[.[] | select(.status != "completed" or (.conclusion | IN("success", "skipped", "neutral") | not))] | length' <<<"$runs")" -gt 0 ]; then
+              reasons+=("Not all of its CI checks passed.")
+            fi
+
+            if [ "${#reasons[@]}" -gt 0 ]; then state=human
+            elif [ "$MODE" = on ]; then state=merge
+            elif [ "$MODE" = shadow ]; then state=shadow
+            else state=human; reasons+=("It passed every rule, but automatic merge is off in .claude/pipeline.yml.")
+            fi
+          fi
+
+          case "$state" in
+            human)  label=needs-human; title="Needs you" ;;
+            shadow) label=would-auto-merge; title="Would merge on its own (shadow mode)"
+                    reasons+=("It passed every rule. To let pull requests like this merge on their own, set auto_merge: on in .claude/pipeline.yml.") ;;
+            merge)  label=""; title="Merged on its own: it passed every rule" ;;
+            fix)    label=needs-fix ;;
+          esac
+
+          {
+            echo "<!-- claude-review: $state sha=$SHA -->"
+            echo "## Claude review: $title"
+            echo
+            for reason in "${reasons[@]}"; do echo "- $reason"; done
+            [ "${#reasons[@]}" -eq 0 ] || echo
+            echo "### Findings"
+            echo
+            cat findings.md
+          } > comment.md
+
+          gh pr edit "$PR" --remove-label needs-fix --remove-label needs-human --remove-label would-auto-merge --remove-label ready-for-review >/dev/null 2>&1 || true
+          if [ "$state" = merge ]; then
+            if err=$(gh pr merge "$PR" --squash --match-head-commit "$SHA" 2>&1); then
+              gh pr comment "$PR" --body-file comment.md
+              exit 0
+            fi
+            state=human; label=needs-human
+            sed -i "1s/.*/<!-- claude-review: human sha=$SHA -->/; 2s/.*/## Claude review: Needs you/" comment.md
+            printf '\nIt passed every rule, but GitHub refused the merge:\n\n```\n%s\n```\n' "$err" >> comment.md
+          fi
+          gh pr comment "$PR" --body-file comment.md
+          gh pr edit "$PR" --add-label "$label"
+          if [ "$state" != fix ]; then gh pr edit "$PR" --add-assignee "$AUTHOR"; fi
