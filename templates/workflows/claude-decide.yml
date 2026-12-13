@@ -198,7 +198,10 @@ jobs:
             cat findings.md
           } > comment.md
 
-          gh pr edit "$PR" --remove-label needs-fix --remove-label needs-human --remove-label would-auto-merge --remove-label ready-for-review >/dev/null 2>&1 || true
+          # One label per call: gh fails the whole call if any label does not exist.
+          for old in needs-fix needs-human would-auto-merge; do
+            gh pr edit "$PR" --remove-label "$old" >/dev/null 2>&1 || true
+          done
           if [ "$state" = merge ]; then
             if err=$(gh pr merge "$PR" --squash --match-head-commit "$SHA" 2>&1); then
               gh pr comment "$PR" --body-file comment.md
