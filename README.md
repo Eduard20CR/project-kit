@@ -43,7 +43,8 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
      - A pull request: "fix PR 15". A coder addresses its review findings and your comments.
      - Something in words: "add a dark mode toggle". It drafts the task issues, shows them to you, and builds them only after you say yes.
 
-   Every pull request is reviewed with `/code-review` and `/security-review`. If the review finds a problem, it is labeled `needs-fix` and the master sends it back to a coder, up to 3 rounds. If it passes, it merges on its own only when all of this holds; if not, it is labeled `needs-human`, assigned to you, and the comment says why:
+   Every pull request is reviewed with `/code-review` and `/security-review`, and checked against the issue it closes, read from GitHub: each acceptance criterion must be met, with nothing the issue does not ask for. If the review finds a problem or a criterion not met, it is labeled `needs-fix` and the master sends it back to a coder, up to 3 rounds. If it passes, it merges on its own only when all of this holds; if not, it is labeled `needs-human`, assigned to you, and the comment says why:
+   - It closes an issue and meets every acceptance criterion of it. A pull request that closes no issue always comes to you.
    - The project's CI checks ran and passed.
    - The pull request shows the `verify` evidence.
    - No test, lint rule or type check was skipped, disabled or deleted.
@@ -77,4 +78,17 @@ The agents and the review workflows need these steps, done by hand once per repo
 
 - The `mattpocock-skills` plugin, installed in step 1. The kit uses its `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`.
 - `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the `plan-sprint`, `verify` and `clean-branches` skills, the review and decide workflows, the pipeline rules, the issue forms, and the README, architecture and data model docs.
-- [docs/documents.md](docs/documents.md): which docs a project has and what each one is for.
+
+## The docs of a project
+
+All in English. The backlog (epics, stories and technical items) lives in the issue tracker, not in the docs.
+
+| File | Template | What it holds |
+|---|---|---|
+| `.claude/CLAUDE.md` | `claude-md.md` | How to work on the project, the Definition of Done and the golden rules. Claude always reads it. |
+| `README.md` | `readme.md` | What the project is, and how to run, test and deploy it. |
+| `GLOSSARY.md` | None | The project's words. `grill-with-docs` writes it. |
+| `docs/architecture.md` | `architecture.md` | How the repo is organized, its components, main flows and technologies. |
+| `docs/data-model.md` | `data-model.md` | The main database schema, only if there is a database. |
+| `docs/adr/` | None | Why each important decision was made, one per file. A golden rule is an ADR with one line in `CLAUDE.md`. `grill-with-docs` writes them. |
+| `docs/agents/` | None | Where the issues live. `/setup-matt-pocock-skills` writes it. |
