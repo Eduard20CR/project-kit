@@ -22,6 +22,11 @@ body:
       label: References
       description: ADRs that apply (e.g. ADR-0005).
   - type: textarea
+    id: seams
+    attributes:
+      label: Seams to test
+      description: Where the tests go, one per line (for example, "POST /photos" or "the export button"). Agreed when refining. If empty, the coder picks them.
+  - type: textarea
     id: files
     attributes:
       label: Files
