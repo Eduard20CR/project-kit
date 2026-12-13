@@ -29,6 +29,40 @@ path/to/project-kit/setup.sh
 
 It copies the kit's files into the repo, installs Matt's skills, and creates the labels. It skips what is already there and asks before it replaces a file of yours. It never touches secrets or the repo's settings, and it does not commit. You can run it again at any time, for example after updating the kit.
 
+#### Without the script
+
+The same steps by hand, if the script fails or you want to see what it does. From the root of your repo:
+
+```bash
+KIT=path/to/project-kit
+T="$KIT/templates"
+
+# Matt's skills
+claude plugin install mattpocock-skills@claude-plugins-official --scope project
+
+# The kit's files (skip any you already have; merge CLAUDE.md into yours if you have one)
+mkdir -p .claude/agents .claude/skills .github/ISSUE_TEMPLATE .github/workflows docs
+cp "$T/claude-md.md" .claude/CLAUDE.md
+cp "$T"/agents/*.md .claude/agents/
+cp -r "$T"/skills/* .claude/skills/
+cp "$T"/issue-templates/* .github/ISSUE_TEMPLATE/
+cp "$T"/workflows/claude-*.yml .github/workflows/
+cp "$T/pipeline.yml" .claude/pipeline.yml
+cp "$T/architecture.md" "$T/data-model.md" docs/
+[ -e README.md ] || cp "$T/readme.md" README.md
+
+# The labels
+gh label create needs-fix --color D93F0B --description "The review found something to fix"
+gh label create needs-human --color B60205 --description "Needs the user: the comment says why"
+gh label create would-auto-merge --color 0E8A16 --description "Passed every rule (shadow mode): the user merges"
+gh label create blocked --color FBCA04 --description "Needs a decision from the user"
+for t in epic story technical task bug spike retro; do gh label create "type:$t" --color 1D76DB; done
+for s in S M L; do gh label create "size:$s" --color C5DEF5; done
+for p in high medium low; do gh label create "priority:$p" --color F9D0C4; done
+```
+
+If the plugin install says the marketplace is missing, run `claude plugin marketplace add anthropics/claude-plugins-official` first. If the repo already has copies of Matt's skills in `.claude/skills/`, delete them.
+
 ### 2. Do what the script cannot
 
 At the end, the script lists these steps:
