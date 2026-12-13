@@ -5,13 +5,13 @@ description: Use when the user asks to plan, prepare or create a sprint. Picks G
 
 # Plan a sprint
 
-Goal: turn a set of GitHub issues into a sprint that the `master` agent can run: one milestone, the issues in it, the order in its description, and the blockers set.
+Goal: turn a set of GitHub issues into a sprint that `/master` can run: one milestone, the issues in it, the order in its description, and the blockers set.
 
 ## Hard rules
 
-- The milestone's description follows the "Sprint format" in `.claude/agents/master.md`. Read that section first and follow it exactly: it is the one contract between this skill and the master agent.
+- The milestone's description follows the "Sprint format" in `.claude/skills/master/SKILL.md`. Read that section first and follow it exactly: it is the one contract between this skill and `/master`.
 - Never close or delete an issue, and never change its title or body. Only add the milestone and the blocker links.
-- Never start the master agent or a coder. The user starts them.
+- Never start `/master` or a coder. The user starts them.
 - Create or change nothing until the user confirms the plan, once.
 - Use `gh` only. Do not read source files: issue titles, bodies, labels and sub-issues are enough.
 
@@ -24,4 +24,4 @@ Goal: turn a set of GitHub issues into a sprint that the `master` agent can run:
    - Create the milestone with its description in the Sprint format: `gh api repos/{owner}/{repo}/milestones -f title="<title>" -f description="<description>"`, adding `-f due_on=<YYYY-MM-DDT00:00:00Z>` if there is an end date.
    - Add each listed task, and the stories and technical items they belong to, to it: `gh issue edit <n> --milestone "<title>"`.
    - Set each blocker: `gh api -X POST repos/{owner}/{repo}/issues/<n>/dependencies/blocked_by -F issue_id=<id>`, where `<id>` is the blocker's id from `gh api repos/{owner}/{repo}/issues/<blocker> --jq .id`. If that fails, comment `Blocked by #<blocker>` on the issue instead.
-5. **Report.** The milestone link, the order, the blockers set and anything that failed. To start the sprint, the user runs `claude --agent master` and gives it the milestone link.
+5. **Report.** The milestone link, the order, the blockers set and anything that failed. To start the sprint, the user types `/master` with the milestone link.

@@ -24,7 +24,7 @@ Everything in the repo is in English: code, docs, commits and pull requests. The
 ## Who does what
 
 - **The user** writes and approves the specs, plans sprints with `plan-sprint`, and merges what comes to them.
-- **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders. When the three reviewers say ok, it pushes the work and opens the pull request, and merges it if the `approver` says it is safe. Only it sets the `needs-fix` and `needs-human` labels.
+- **`/master`** takes a milestone, an issue or a pull request, and sends coders. When the three reviewers say ok, it pushes the work and opens the pull request, and merges it if the `approver` says it is safe. Only it sets the `needs-fix` and `needs-human` labels.
 - **The `coder` agent** builds one task, or fixes it. It finishes only when the tests and the lint pass.
 - **The `security-reviewer`, `design-reviewer` and `code-reviewer` agents** check each finished task before it is pushed. They only read.
 - **The `approver` agent** decides, after the three reviewers, if a task merges on its own or waits for the user. High risk, login, permissions, payments, users' personal data and changes over 300 lines always wait for the user.
