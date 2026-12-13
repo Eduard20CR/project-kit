@@ -19,62 +19,63 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 
 ## Set up a repo (once)
 
-### 1. Add the kit
+### 1. Run the setup script
 
-From the root of your repo, install Matt's skills as a plugin:
+You need [Claude Code](https://claude.com/claude-code) and the [GitHub CLI](https://cli.github.com), signed in with `gh auth login`. From the root of your repo:
 
 ```bash
-claude plugin install mattpocock-skills@claude-plugins-official --scope project
+path/to/project-kit/setup.sh
 ```
 
-If the repo already has copies of Matt's skills in `.claude/skills/`, delete them. Otherwise every skill loads twice.
+It copies the kit's files into the repo, installs Matt's skills, and creates the labels. It skips what is already there and asks before it replaces a file of yours. It never touches secrets or the repo's settings, and it does not commit. You can run it again at any time, for example after updating the kit.
 
-Then copy the kit in:
+#### Without the script
+
+The same steps by hand, if the script fails or you want to see what it does. From the root of your repo:
 
 ```bash
 KIT=path/to/project-kit
-mkdir -p .claude/agents .claude/skills .github/workflows
-cp "$KIT/templates/claude-md.md" .claude/CLAUDE.md
-cp "$KIT"/templates/agents/*.md .claude/agents/
-cp -r "$KIT"/templates/skills/* .claude/skills/
-cp -r "$KIT/templates/issue-templates" .github/ISSUE_TEMPLATE
-cp "$KIT/templates/pipeline.yml" .claude/pipeline.yml
-cp "$KIT"/templates/workflows/claude-*.yml .github/workflows/
+T="$KIT/templates"
+
+# Matt's skills
+claude plugin install mattpocock-skills@claude-plugins-official --scope project
+
+# The kit's files (skip any you already have; merge CLAUDE.md into yours if you have one)
+mkdir -p .claude/agents .claude/skills .github/ISSUE_TEMPLATE .github/workflows docs
+cp "$T/claude-md.md" .claude/CLAUDE.md
+cp "$T"/agents/*.md .claude/agents/
+cp -r "$T"/skills/* .claude/skills/
+cp "$T"/issue-templates/* .github/ISSUE_TEMPLATE/
+cp "$T"/workflows/claude-*.yml .github/workflows/
+cp "$T/pipeline.yml" .claude/pipeline.yml
+cp "$T/architecture.md" "$T/data-model.md" docs/
+[ -e README.md ] || cp "$T/readme.md" README.md
+
+# The labels
+gh label create needs-fix --color D93F0B --description "The review found something to fix"
+gh label create needs-human --color B60205 --description "Needs the user: the comment says why"
+gh label create would-auto-merge --color 0E8A16 --description "Passed every rule (shadow mode): the user merges"
+gh label create blocked --color FBCA04 --description "Needs a decision from the user"
+for t in epic story technical task bug spike retro; do gh label create "type:$t" --color 1D76DB; done
+for s in S M L; do gh label create "size:$s" --color C5DEF5; done
+for p in high medium low; do gh label create "priority:$p" --color F9D0C4; done
 ```
 
-If the repo already has a `CLAUDE.md`, merge the template into it instead.
+If the plugin install says the marketplace is missing, run `claude plugin marketplace add anthropics/claude-plugins-official` first. If the repo already has copies of Matt's skills in `.claude/skills/`, delete them.
 
-Then, in Claude Code:
+### 2. Do what the script cannot
 
-- Type `/setup-matt-pocock-skills` and choose GitHub for the issues.
-- Ask Claude to fill in the "This project" part of `.claude/skills/verify/SKILL.md`: how to run the checks, start the app and try a feature.
+At the end, the script lists these steps:
 
-### 2. Set up GitHub
+1. **Claude secret.** Run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` and paste the token. Reviews then run on your Claude subscription, not on paid API credits. The token lasts one year.
+2. **Protect main.** Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on "Require a pull request before merging" and "Block force pushes". Leave "Required approvals" at 0, or GitHub blocks every merge the workflow makes.
+3. **CI.** The repo needs a workflow that runs its tests on every pull request. Without one, nothing merges on its own. If it has none, ask Claude to write it. Merges made by the workflow do not start other workflows, so a deploy on push to `main` must also run by hand or on a schedule.
+4. **In Claude Code:** type `/setup-matt-pocock-skills` and choose GitHub. If it offers triage labels (`needs-triage`, `ready-for-agent` and others), the kit does not use them. Then ask Claude to fill in the "This project" part of `.claude/skills/verify/SKILL.md`: how to run the checks, start the app and try a feature.
+5. **Commit** the new files on a branch and open a pull request.
 
-1. **Claude secret.** The review runs on your Claude subscription, not on paid API credits. Run `claude setup-token`, copy the token it prints, and save it as a repository secret:
+If the repo already had a `CLAUDE.md`, the script keeps it and asks you to merge the kit's template into it.
 
-   ```bash
-   gh secret set CLAUDE_CODE_OAUTH_TOKEN
-   ```
-
-   `gh` asks for the value; paste the token. The token lasts one year: run both commands again when reviews start failing to sign in.
-2. **Labels.** Run:
-
-   ```bash
-   gh label create needs-fix --color D93F0B --description "The review found something to fix" --force
-   gh label create needs-human --color B60205 --description "Needs the user: the comment says why" --force
-   gh label create would-auto-merge --color 0E8A16 --description "Passed every rule (shadow mode): the user merges" --force
-   gh label create blocked --color FBCA04 --description "Needs a decision from the user" --force
-   for t in epic story technical task bug spike retro; do gh label create "type:$t" --color 1D76DB --force; done
-   for s in S M L; do gh label create "size:$s" --color C5DEF5 --force; done
-   for p in high medium low; do gh label create "priority:$p" --color F9D0C4 --force; done
-   ```
-
-   The issue forms only add a label that already exists, so create them all now. If `/setup-matt-pocock-skills` offers triage labels (`needs-triage`, `ready-for-agent` and others), the kit does not use them.
-
-3. **Protect main.** Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on "Require a pull request before merging" and "Block force pushes". Leave "Required approvals" at 0, or GitHub blocks every merge the workflow makes.
-4. **CI.** The repo needs a workflow that runs its tests on every pull request. Without one, nothing merges on its own. If it has none, ask Claude to write it. Merges made by the workflow do not start other workflows, so a deploy on push to `main` must also run by hand or on a schedule.
-5. **Fewer prompts.** Coders run `git`, `gh` and the tests. To be asked less, start the master with `claude --agent master --permission-mode auto`.
+To be asked less while the master works, start it with `claude --agent master --permission-mode auto`.
 
 ### 3. Write the backlog
 
@@ -125,6 +126,7 @@ These rules live in `.claude/pipeline.yml`. It starts in `shadow` mode: a pull r
 
 | Template | What it is |
 |---|---|
+| `setup.sh` (at the kit's root) | Adds the kit to a repo. |
 | `claude-md.md` | The repo's rules for Claude. |
 | `agents/master.md` | Takes your request and sends coders. |
 | `agents/coder.md` | Builds one task, or fixes one pull request. |

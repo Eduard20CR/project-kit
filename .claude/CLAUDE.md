@@ -1,6 +1,6 @@
 # CLAUDE.md — Project Kit
 
-This repo is a kit of templates that the user copies into other repos (see `README.md`). Here you only change the kit itself.
+This repo is a kit of templates that `setup.sh` copies into other repos (see `README.md`). Here you only change the kit itself.
 
 ## Rules
 
