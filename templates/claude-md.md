@@ -18,15 +18,16 @@ The skills of the `mattpocock-skills` plugin are used as they are. Where the iss
 
 - Work is grouped Scrum style: an epic groups stories and technical items; each story or technical item is split into tasks (sub-issues), one pull request each. A sprint is a milestone; the backlog is every issue without a milestone. Code tasks, not stories or technical items.
 - Only the user plans sprints, with the `plan-sprint` skill: they choose which issues go in and confirm the plan before it creates the milestone. Outside that skill, never create a milestone, and never add an issue to a sprint or take one out of it. The user decides when a sprint is coded, by giving its milestone link to the `master` agent.
-- One branch and one pull request per task. Never push to `main`, never merge.
-- A pull request body opens with an Overview in Spanish (3 to 5 short lines: what changes, in plain words, and what the user should check), then the rest in English: what changed and why, the checks run, and `Closes #<n>`.
+- One branch and one pull request per task, on the branch `task/<n>`. Never push to `main`, never merge: only the "Claude decide" workflow merges, under the rules in `.claude/pipeline.yml`.
+- A pull request body opens with an Overview in Spanish (3 to 5 short lines: what changes, in plain words, and what the user should check), then the rest in English: what changed and why, a `## Verification` section with the evidence from the `verify` skill, and `Closes #<n>`.
 - Before pushing, run the checks that already exist in the project and apply to the change (for example lint, typecheck, tests, build).
 - Do not start an issue while an issue in its "Depends on" (blocked by) is still open.
 - While coding a task, do not write requirements, ADRs or issues. The one exception: when the change alters what `docs/architecture.md` or `docs/data-model.md` describe, update them in the same pull request. Never change an ADR. If a task needs a decision the docs do not cover, or the docs look wrong, do not decide: comment on the issue, add the `blocked` label and stop working on that task.
 - Create a new issue, or change docs, requirements or ADRs, only when the user explicitly asks for it:
   - An issue uses the matching form in `.github/ISSUE_TEMPLATE/`, one `type:*` label and, for a story or technical item, a `size:*` and a `priority:*` label. If a label does not exist yet, create it.
   - Docs changes go through a pull request. A changed decision is a new ADR.
-- Only the review workflow sets the `needs-fix`, `ready-for-review` and `needs-human` labels on pull requests.
+- Only the review workflows set the `needs-fix`, `needs-human` and `would-auto-merge` labels on pull requests.
+- Never change `.claude/pipeline.yml` unless the user asks: it holds the rules for merging on its own.
 
 ## Refining a story or technical item
 
@@ -54,7 +55,8 @@ What every pull request meets to be done:
 - Acceptance criteria checked.
 - Tests passing in the pipeline.
 - Golden rules respected.
-- Reviewed by the Claude review workflow (`/code-review` and `/security-review`), and approved by the user.
+- Verified with the `verify` skill, with the evidence in the pull request.
+- Reviewed by the Claude review workflow (`/code-review` and `/security-review`), then merged on its own under `.claude/pipeline.yml` or approved by the user.
 
 ## Bugs
 
@@ -71,6 +73,7 @@ The user's decisions that always apply (for example, how long a photo is kept be
 ## Code
 
 - Nothing "just in case": no layers or abstractions for a future that may not come. Refactor only when it is needed.
+- Never skip, disable or delete a test, and never silence a lint or type check, to make the checks pass. Fix the cause.
 
 ## Security
 
