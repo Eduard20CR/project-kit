@@ -59,6 +59,9 @@ gh label create blocked --color FBCA04 --description "Needs a decision from the 
 for t in epic story technical task bug spike retro; do gh label create "type:$t" --color 1D76DB; done
 for s in S M L; do gh label create "size:$s" --color C5DEF5; done
 for p in high medium low; do gh label create "priority:$p" --color F9D0C4; done
+gh label create risk:low --color C2E0C6
+gh label create risk:medium --color FEF2C0
+gh label create risk:high --color B60205
 ```
 
 If the plugin install says the marketplace is missing, run `claude plugin marketplace add anthropics/claude-plugins-official` first. If the repo already has copies of Matt's skills in `.claude/skills/`, delete them.
@@ -103,6 +106,10 @@ The master is the one place to start building. Give it any of these:
 
 It runs two coders at a time, each in its own worktree. It never merges.
 
+Before a task starts, the master gives it a risk label: `risk:low` (text, styles, docs), `risk:medium` (normal changes) or `risk:high` (login, payments, personal data, migrations, infrastructure). High risk always comes to you, and its review checks security more closely. You can change the label yourself before it starts.
+
+The coder and the reviewer use the same model (`model: opus` in both agent files). A weaker reviewer rejects good code and causes extra fix rounds, so the review stops with an error if the two differ. To change it, change both.
+
 ## How a pull request merges
 
 Each pull request is reviewed by the `reviewer` agent: `/code-review`, `/security-review`, and a check against the issue it closes. The workflow takes the agent from `main`, so a pull request cannot change its own review rules. The issue is read from GitHub, so a pull request cannot change its own goal.
@@ -117,6 +124,7 @@ It merges on its own only when all of this is true:
 - No test or check was skipped, disabled or deleted.
 - The review found no problem and nothing sensitive (auth, payments, data, infrastructure).
 - It changes no protected path and stays under the line limit.
+- Its issue is not `risk:high`.
 
 If not, it gets `needs-human`, is assigned to you, and the comment says why.
 

@@ -103,6 +103,9 @@ if command -v gh >/dev/null && have=$(gh label list --limit 500 --json name --jq
   for t in epic story technical task bug spike retro; do label "type:$t" 1D76DB "Issue type"; done
   for s in S M L;          do label "size:$s"     C5DEF5 "Size"; done
   for p in high medium low; do label "priority:$p" F9D0C4 "Priority"; done
+  label risk:low    C2E0C6 "Low risk: the usual merge rules"
+  label risk:medium FEF2C0 "Normal risk: the usual merge rules"
+  label risk:high   B60205 "High risk: never merges on its own"
 else
   todo "Install the GitHub CLI and run 'gh auth login', then run this script again to create the labels."
 fi

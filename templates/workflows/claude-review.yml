@@ -47,6 +47,7 @@ jobs:
           persist-credentials: false
 
       - name: Use the base branch's Claude settings
+        id: settings
         env:
           BASE: ${{ github.event.pull_request.base.ref }}
         run: |
@@ -58,6 +59,19 @@ jobs:
             echo "::error::.claude/agents/reviewer.md is missing on $BASE. Copy it from the kit's templates/agents/."
             exit 1
           fi
+          # The reviewer must use the same model as the coder, never a weaker one.
+          model() { sed -n '/^---$/,/^---$/{s/^model:[[:space:]]*//p}' "$1" 2>/dev/null | head -1; }
+          REVIEWER=$(model .claude/agents/reviewer.md)
+          CODER=$(model .claude/agents/coder.md)
+          if [ -z "$REVIEWER" ] || [ "$REVIEWER" != "$CODER" ]; then
+            echo "::error::reviewer.md uses model '${REVIEWER:-none}' and coder.md uses '${CODER:-none}'. Set the same model in both."
+            exit 1
+          fi
+          if ! [[ "$REVIEWER" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::The model name '$REVIEWER' in reviewer.md is not valid."
+            exit 1
+          fi
+          echo "model=$REVIEWER" >> "$GITHUB_OUTPUT"
 
       - name: Read the issues it closes
         id: issues
@@ -76,8 +90,8 @@ jobs:
             exit 0
           fi
           for n in $(jq -r '.[]' <<<"$numbers"); do
-            gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json number,title,body \
-              --jq '"# Issue #\(.number): \(.title)\n\n\(.body)\n"' >> .review-issues.md
+            gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json number,title,body,labels \
+              --jq '"# Issue #\(.number): \(.title)\n\nLabels: \([.labels[].name] | join(", "))\n\n\(.body)\n"' >> .review-issues.md
           done
 
       - id: claude
@@ -93,6 +107,7 @@ jobs:
             The issues it closes are in .review-issues.md.
           claude_args: |
             --agent reviewer
+            --model ${{ steps.settings.outputs.model }}
             --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["fix","ok"]},"findings":{"type":"string"},"tests_weakened":{"type":"boolean"},"goal_met":{"type":"boolean"},"goal":{"type":"string"},"evidence_ok":{"type":"boolean"},"sensitive":{"type":"boolean"}},"required":["verdict","findings","tests_weakened","goal_met","goal","evidence_ok","sensitive"]}'
             --allowedTools "Read,Grep,Glob,Skill,Agent,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git merge-base:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
             --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch"

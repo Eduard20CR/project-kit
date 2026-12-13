@@ -4,6 +4,7 @@
 #                     issue asks; a coder fixes it (3 rounds at most)
 #   needs-human       it needs you, and the comment says why
 #   would-auto-merge  it passed every rule, in shadow mode: you still merge it
+# A pull request whose issue is labeled risk:high always gets needs-human.
 # In "on" mode, a pull request that passes every rule is merged here.
 #
 # Security: this workflow always runs from the default branch, so a pull
@@ -133,6 +134,11 @@ jobs:
 
           # The review passed: can it merge on its own?
           if [ -z "$state" ]; then
+            for n in $(jq -r '.[]' <<<"$ISSUES"); do
+              if gh issue view "$n" --json labels --jq '.labels[].name' | grep -qx 'risk:high'; then
+                reasons+=("Its issue #$n is marked risk:high, so it always needs you.")
+              fi
+            done
             if [ "$ISSUES" = "[]" ]; then
               reasons+=("It closes no issue, so there is no goal to check it against.")
             elif [ "$REVIEWED_ISSUES" != "$ISSUES" ]; then
