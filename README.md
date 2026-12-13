@@ -53,7 +53,7 @@ It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and
 
    Those rules live in `.claude/pipeline.yml`: the mode, the line limit, the protected paths, and how many pull requests may wait for you before the master pauses. It starts in `shadow` mode: a pull request that would merge on its own gets the `would-auto-merge` label instead, and you merge it. When you trust it, set `auto_merge: on` in a pull request of its own.
 
-5. **Clean up.** Each task leaves a branch and a worktree. After a sprint, type `/clean-branches`: it deletes the merged ones and offers a pull request for any work left behind, after you confirm.
+5. **Clean up.** Each task leaves a branch and a worktree. After a sprint, type `/clean-branches`: it deletes the merged ones and offers a pull request for any work left behind, after you confirm. Then type `/check-docs`: it compares the docs with the code merged in the sprint, lists what no longer matches, and opens a pull request that fixes only docs. When an ADR clashes with the code, it asks you which is right and leaves the ADR alone.
 
 ## Set up GitHub once
 
@@ -77,7 +77,7 @@ The agents and the review workflows need these steps, done by hand once per repo
 ## What it includes
 
 - The `mattpocock-skills` plugin, installed in step 1. The kit uses its `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`.
-- `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the `plan-sprint`, `verify` and `clean-branches` skills, the review and decide workflows, the pipeline rules, the issue forms, and the README, architecture and data model docs.
+- `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the `plan-sprint`, `verify`, `clean-branches` and `check-docs` skills, the review and decide workflows, the pipeline rules, the issue forms, and the README, architecture and data model docs.
 
 ## The docs of a project
 
