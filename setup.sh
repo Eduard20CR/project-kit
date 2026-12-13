@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Adds the project kit to a repo. Run it from the root of that repo:
-#
-#   path/to/project-kit/setup.sh
-#
-# Safe to run again: it skips what is already there, and asks before it
-# replaces a file of yours. It never touches secrets, .env files or the
-# repo's settings, and it does not commit. At the end it lists what is
-# still yours to do.
-
 set -euo pipefail
 
 KIT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -17,12 +8,10 @@ TODO=()
 say()  { printf '%s\n' "$*"; }
 todo() { TODO+=("$*"); }
 
-# --- Where are we? ---
 root=$(git rev-parse --show-toplevel 2>/dev/null) || { say "Run this from the root of a git repo."; exit 1; }
 [ "$root" = "$(pwd -P)" ] || { say "Run this from the root of the repo: $root"; exit 1; }
 [ "$root" != "$KIT" ] || { say "Run this inside the repo you want to set up, not inside the kit."; exit 1; }
 
-# --- Copy one file, never replacing a different one without asking ---
 place() {
   local src=$1 dst=$2
   if [ ! -e "$dst" ]; then
@@ -44,7 +33,6 @@ place() {
   fi
 }
 
-# Copies only if missing: for files the project fills in itself.
 place_new() {
   if [ -e "$2" ]; then say "  kept     $2 (yours)"; else place "$1" "$2"; fi
 }
@@ -59,13 +47,13 @@ fi
 for f in "$T"/agents/*.md;           do place "$f" ".claude/agents/$(basename "$f")"; done
 for f in "$T"/issue-templates/*;     do place "$f" ".github/ISSUE_TEMPLATE/$(basename "$f")"; done
 for f in "$T"/workflows/claude-*.yml; do place "$f" ".github/workflows/$(basename "$f")"; done
+for f in "$T"/scripts/*.sh;          do place "$f" ".github/scripts/$(basename "$f")"; done
 (cd "$T/skills" && find . -type f) | while read -r f; do place "$T/skills/${f#./}" ".claude/skills/${f#./}"; done
 place     "$T/pipeline.yml"    .claude/pipeline.yml
 place_new "$T/readme.md"       README.md
 place_new "$T/architecture.md" docs/architecture.md
 place_new "$T/data-model.md"   docs/data-model.md
 
-# --- Matt's skills ---
 say "Installing Matt Pocock's skills..."
 if grep -qs 'mattpocock-skills' .claude/settings.json; then
   say "  already installed"
@@ -87,7 +75,6 @@ for s in tdd implement grill-with-docs to-tickets grilling; do
   fi
 done
 
-# --- Labels ---
 say "Creating labels..."
 if command -v gh >/dev/null && have=$(gh label list --limit 500 --json name --jq '.[].name' 2>/dev/null); then
   label() {
@@ -110,7 +97,6 @@ else
   todo "Install the GitHub CLI and run 'gh auth login', then run this script again to create the labels."
 fi
 
-# --- What is left ---
 ci=""
 for f in $(find .github/workflows -maxdepth 1 -name '*.y*ml' ! -name 'claude-*' 2>/dev/null | sort); do
   name=$(sed -n 's/^name:[[:space:]]*//p' "$f" | head -1 | sed 's/^["'"'"']//; s/["'"'"'][[:space:]]*$//')

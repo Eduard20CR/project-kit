@@ -1,40 +1,9 @@
-# Reviews every pull request with the reviewer agent (.claude/agents/reviewer.md):
-# Claude Code's built-in /code-review and /security-review, plus a check
-# against the issues it closes. It saves the result and changes nothing: the
-# "Claude decide" workflow reads the result, labels the pull request and,
-# when every rule in .claude/pipeline.yml holds, merges it.
-#
-# Tests first: the review starts only when your test workflows have finished
-# on the pull request's latest commit. Put their names on the "workflows:"
-# line below, in double quotes, exactly as their "name:" says.
-# - All passed: Claude reviews it.
-# - One failed: no review, so no Claude usage. It goes back to the coder.
-# - With several test workflows, it waits for all of them and decides once.
-#   One workflow with several jobs is simpler: put all the tests there.
-# - If none of those workflows exists in the repo, it reviews every pull
-#   request right away, as before, and nothing merges on its own (no CI).
-#
-# Security:
-# - Pull requests from forks are skipped, so outside contributors never reach
-#   the secrets.
-# - It checks out the pull request's code but can only read: its token is
-#   read-only, it keeps no git credentials, and Claude gets read-only tools.
-#   Claude's own settings (.claude/, .mcp.json, CLAUDE.md), the reviewer agent
-#   included, come from the base branch, so a pull request cannot change its
-#   own review rules or add hooks, tools or MCP servers.
-# - It never runs the pull request's code: the tests run in your own workflow.
-# - It signs in with CLAUDE_CODE_OAUTH_TOKEN, from a Claude subscription, so
-#   reviews use the subscription and not paid API credits.
-# - The goal comes from the issues the pull request closes, read from GitHub,
-#   never from the pull request's own description or code.
-# - A result that contains a secret is not saved.
 name: Claude review
 
 on:
   workflow_run:
     workflows: ["Tests"]
     types: [completed]
-  # Used only when none of the workflows above exists in the repo.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -60,183 +29,81 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      KIT_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
     steps:
-      # 1. Which pull request is this for?
+      - name: Get the pull request's code
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Use the scripts and Claude settings from the base branch
+        run: |
+          rm -rf .claude .mcp.json CLAUDE.md CLAUDE.local.md .github/scripts
+          for path in .claude .mcp.json CLAUDE.md .github/scripts; do
+            git checkout "origin/$KIT_REF" -- "$path" 2>/dev/null || true
+          done
+
       - name: Find the pull request
         id: pr
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
           SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          rm -f target.json review.json
-          PR=${PR:-$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')}
-          [ -n "$PR" ] || { echo "No pull request for $SHA."; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; }
-          pr=$(gh api "repos/$GH_REPO/pulls/$PR")
-          # Stop if it is closed, a draft, or has a newer commit (that commit gets its own review).
-          if [ "$(jq -r '.state == "open" and .draft == false and .head.sha == env.SHA' <<<"$pr")" != true ]; then
-            echo "Pull request #$PR is closed, a draft, or has a newer commit."
-            echo "go=no" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          jq -n --argjson pr "$PR" --arg sha "$SHA" '{pr: $pr, sha: $sha}' > target.json
-          { echo "pr=$PR"; echo "sha=$SHA"; echo "base=$(jq -r .base.ref <<<"$pr")"; echo "go=yes"; } >> "$GITHUB_OUTPUT"
+        run: .github/scripts/review-find-pr.sh
 
-      # 2. Did all the tests finish, and did they pass?
-      #    pull_request: if a test workflow exists, stop here; it starts the review when it finishes.
-      #    workflow_run: a test workflow just finished. If another one still runs, stop here:
-      #    the last one to finish decides.
       - name: Check the tests
         id: tests
         if: steps.pr.outputs.go == 'yes'
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          SHA: ${{ steps.pr.outputs.sha }}
-          REF: ${{ github.event_name == 'pull_request' && steps.pr.outputs.base || github.event.repository.default_branch }}
-        run: |
-          set -euo pipefail
-          # The test workflows: the names in double quotes on the "workflows:" line of this file.
-          tests=$(gh api "repos/$GH_REPO/contents/.github/workflows/claude-review.yml?ref=$REF" --jq .content \
-            | base64 -d | grep -m1 'workflows:' | grep -o '"[^"]*"' | tr -d '"' || true)
-          exists=$(gh workflow list --json name --jq '.[].name')
-          result=passed
-          : > tests-failed.md
-          while IFS= read -r name; do
-            [ -n "$name" ] && grep -qxF -- "$name" <<<"$exists" || continue   # not in this repo
-            if [ "$EVENT" = pull_request ]; then
-              echo "The review starts when \"$name\" finishes."; result=waiting; break
-            fi
-            run=$(gh run list --workflow "$name" --commit "$SHA" --event pull_request --limit 1 \
-              --json status,conclusion,databaseId,url --jq '.[0] // empty')
-            [ -n "$run" ] || continue                          # it did not run on this commit
-            if [ "$(jq -r .status <<<"$run")" != completed ]; then
-              echo "\"$name\" is still running."; result=waiting; break
-            fi
-            case "$(jq -r .conclusion <<<"$run")" in
-              success|skipped|neutral) ;;
-              cancelled) echo "\"$name\" was cancelled."; result=waiting; break ;;
-              *) result=failed
-                 id=$(jq -r .databaseId <<<"$run")
-                 echo "- The \"$name\" tests failed: $(jq -r .url <<<"$run"). Read the log with \`gh run view $id --log-failed\`, fix the cause, and never skip or weaken a test. (bug)" >> tests-failed.md ;;
-            esac
-          done <<<"$tests"
-          echo "result=$result" >> "$GITHUB_OUTPUT"
-
-      # 3. A test failed: no review. The decide workflow sends it back to the coder.
-      - name: Tests failed, so skip the review
-        if: steps.tests.outputs.result == 'failed'
-        env:
           PR: ${{ steps.pr.outputs.pr }}
           SHA: ${{ steps.pr.outputs.sha }}
-        run: |
-          jq -n --argjson pr "$PR" --arg sha "$SHA" --rawfile findings tests-failed.md \
-            '{pr: $pr, sha: $sha, issues: null, result: {verdict: "tests_failed", findings: $findings}}' > review.json
+          REF: ${{ env.KIT_REF }}
+        run: .github/scripts/review-check-tests.sh
 
-      # 4. The tests passed (or there are none): Claude reviews it.
-      - uses: actions/checkout@v6
-        if: steps.tests.outputs.result == 'passed'
-        with:
-          ref: ${{ steps.pr.outputs.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Use the base branch's Claude settings
-        id: settings
+      - name: Prepare the review
+        id: prepare
         if: steps.tests.outputs.result == 'passed'
         env:
-          BASE: ${{ steps.pr.outputs.base }}
-        run: |
-          rm -rf .claude .mcp.json CLAUDE.md CLAUDE.local.md
-          for path in .claude .mcp.json CLAUDE.md; do
-            git checkout "origin/$BASE" -- "$path" 2>/dev/null || true
-          done
-          if [ ! -f .claude/agents/reviewer.md ]; then
-            echo "::error::.claude/agents/reviewer.md is missing on $BASE. Copy it from the kit's templates/agents/."
-            exit 1
-          fi
-          # The reviewer must use the same model as the coder, never a weaker one.
-          model() { sed -n '/^---$/,/^---$/{s/^model:[[:space:]]*//p}' "$1" 2>/dev/null | head -1; }
-          REVIEWER=$(model .claude/agents/reviewer.md)
-          CODER=$(model .claude/agents/coder.md)
-          if [ -z "$REVIEWER" ] || [ "$REVIEWER" != "$CODER" ]; then
-            echo "::error::reviewer.md uses model '${REVIEWER:-none}' and coder.md uses '${CODER:-none}'. Set the same model in both."
-            exit 1
-          fi
-          if ! [[ "$REVIEWER" =~ ^[A-Za-z0-9._-]+$ ]]; then
-            echo "::error::The model name '$REVIEWER' in reviewer.md is not valid."
-            exit 1
-          fi
-          echo "model=$REVIEWER" >> "$GITHUB_OUTPUT"
-
-      - name: Read the issues it closes
-        id: issues
-        if: steps.tests.outputs.result == 'passed'
-        env:
-          GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.pr }}
-        run: |
-          set -euo pipefail
-          rm -rf .review-issues.md
-          numbers=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json closingIssuesReferences \
-            | jq -c --arg prefix "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues/" \
-              '[.closingIssuesReferences[] | select(.url | ascii_downcase | startswith($prefix | ascii_downcase)) | .number] | sort')
-          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
-          if [ "$numbers" = "[]" ]; then
-            echo "This pull request closes no issue of this repository." > .review-issues.md
-            exit 0
-          fi
-          for n in $(jq -r '.[]' <<<"$numbers"); do
-            gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json number,title,body,labels \
-              --jq '"# Issue #\(.number): \(.title)\n\nLabels: \([.labels[].name] | join(", "))\n\n\(.body)\n"' >> .review-issues.md
-          done
+        run: .github/scripts/review-prepare.sh
 
-      - id: claude
+      - name: Review with Claude
+        id: claude
         if: steps.tests.outputs.result == 'passed'
         uses: anthropics/claude-code-action@v1
         with:
-          # A token from `claude setup-token` (see the kit's README).
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          # The review rules live in .claude/agents/reviewer.md, taken from the base branch above.
           prompt: |
             Review pull request #${{ steps.pr.outputs.pr }} of ${{ github.repository }}.
             Its branch is checked out, and its base is origin/${{ steps.pr.outputs.base }}.
             The issues it closes are in .review-issues.md.
           claude_args: |
             --agent reviewer
-            --model ${{ steps.settings.outputs.model }}
+            --model ${{ steps.prepare.outputs.model }}
             --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["fix","ok"]},"findings":{"type":"string"},"tests_weakened":{"type":"boolean"},"goal_met":{"type":"boolean"},"goal":{"type":"string"},"evidence_ok":{"type":"boolean"},"sensitive":{"type":"boolean"}},"required":["verdict","findings","tests_weakened","goal_met","goal","evidence_ok","sensitive"]}'
             --allowedTools "Read,Grep,Glob,Skill,Agent,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git merge-base:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
             --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch"
 
-      - name: Save the result
+      - name: Save the review
         if: steps.tests.outputs.result == 'passed'
         env:
           RESULT: ${{ steps.claude.outputs.structured_output }}
           PR: ${{ steps.pr.outputs.pr }}
           SHA: ${{ steps.pr.outputs.sha }}
-          ISSUES: ${{ steps.issues.outputs.numbers }}
+          ISSUES: ${{ steps.prepare.outputs.issues }}
           S1: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           S2: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for secret in "$S1" "$S2"; do
-            if [ -n "$secret" ] && grep -qF -- "$secret" <<<"$RESULT"; then
-              echo "The result contains a secret, so it is not saved." >&2
-              exit 1
-            fi
-          done
-          jq -e . <<<"$RESULT" >/dev/null
-          jq -n --argjson pr "$PR" --arg sha "$SHA" --argjson issues "$ISSUES" --argjson result "$RESULT" \
-            '{pr: $pr, sha: $sha, issues: $issues, result: $result}' > review.json
+        run: .github/scripts/review-save.sh
 
-      # target.json says which pull request this run was for, even if the review failed.
-      - uses: actions/upload-artifact@v4
+      - name: Hand the result to Claude decide
         if: always() && steps.pr.outputs.go == 'yes'
+        uses: actions/upload-artifact@v4
         with:
           name: claude-review
           path: |

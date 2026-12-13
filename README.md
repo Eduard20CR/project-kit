@@ -41,12 +41,13 @@ T="$KIT/templates"
 claude plugin install mattpocock-skills@claude-plugins-official --scope project
 
 # The kit's files (skip any you already have; merge CLAUDE.md into yours if you have one)
-mkdir -p .claude/agents .claude/skills .github/ISSUE_TEMPLATE .github/workflows docs
+mkdir -p .claude/agents .claude/skills .github/ISSUE_TEMPLATE .github/workflows .github/scripts docs
 cp "$T/claude-md.md" .claude/CLAUDE.md
 cp "$T"/agents/*.md .claude/agents/
 cp -r "$T"/skills/* .claude/skills/
 cp "$T"/issue-templates/* .github/ISSUE_TEMPLATE/
 cp "$T"/workflows/claude-*.yml .github/workflows/
+cp "$T"/scripts/*.sh .github/scripts/
 cp "$T/pipeline.yml" .claude/pipeline.yml
 cp "$T/architecture.md" "$T/data-model.md" docs/
 [ -e README.md ] || cp "$T/readme.md" README.md
@@ -136,7 +137,16 @@ It merges on its own only when all of this is true:
 
 If not, it gets `needs-human`, is assigned to you, and the comment says why.
 
-These rules live in `.claude/pipeline.yml`. It starts in `shadow` mode: a pull request that would merge gets `would-auto-merge`, and you merge it. When you trust the results, set `auto_merge: on` there, in its own pull request.
+These rules live in `.claude/pipeline.yml`:
+
+| Setting | What it does |
+|---|---|
+| `auto_merge` | `off`: nothing merges on its own. `shadow`: a pull request that would merge gets `would-auto-merge`, and you merge it. `on`: it merges on its own. |
+| `max_lines` | The most changed lines a pull request may have to merge on its own. |
+| `max_waiting_prs` | The master stops starting tasks while this many pull requests wait for you. |
+| `protected_paths` | A pull request that changes a matching file always goes to you. `*` matches anything, `/` included. |
+
+It starts in `shadow`. When you trust the results, set `auto_merge: on`, in its own pull request. The workflow reads this file from `main`, so a pull request cannot loosen its own rules.
 
 ## What is in the kit
 
@@ -153,6 +163,7 @@ These rules live in `.claude/pipeline.yml`. It starts in `shadow` mode: a pull r
 | `skills/check-docs` | Fixes docs that no longer match the code. |
 | `workflows/claude-review.yml` | Runs the reviewer on each pull request, after its tests pass. Read-only. |
 | `workflows/claude-decide.yml` | Labels each pull request and merges the safe ones. |
+| `scripts/*.sh` | The steps the two workflows run. They always come from the base branch, not from the pull request. |
 | `pipeline.yml` | The merge rules. |
 | `issue-templates/` | Forms for epic, story, technical item, task, bug, spike and retro. |
 | `readme.md`, `architecture.md`, `data-model.md` | Doc templates for the project. |

@@ -1,17 +1,3 @@
-# Runs after "Claude review". Reads its result and the rules in
-# .claude/pipeline.yml, then labels the pull request:
-#   needs-fix         the review found something, or it does not yet do what its
-#                     issue asks; a coder fixes it (3 rounds at most)
-#   needs-human       it needs you, and the comment says why
-#   would-auto-merge  it passed every rule, in shadow mode: you still merge it
-# A pull request whose issue is labeled risk:high always gets needs-human.
-# If its tests failed, it was not reviewed, and it gets needs-fix.
-# In "on" mode, a pull request that passes every rule is merged here.
-#
-# Security: this workflow always runs from the default branch, so a pull
-# request cannot change its rules, and it never checks out or runs the pull
-# request's code. A pull request that changes .github/ or .claude/ is a
-# protected path, so it always goes to you.
 name: Claude decide
 
 on:
@@ -27,7 +13,7 @@ permissions: {}
 
 jobs:
   decide:
-    # The review runs on a pull request, or after the tests (workflow_run, from the default branch).
+    name: Claude decide
     if: >-
       (github.event.workflow_run.event == 'pull_request' &&
        github.event.workflow_run.head_repository.full_name == github.repository) ||
@@ -40,7 +26,14 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Get the scripts from the default branch
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Get the review's result
+        uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           name: claude-review
@@ -55,188 +48,4 @@ jobs:
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           PR_FROM_EVENT: ${{ github.event.workflow_run.pull_requests[0].number }}
           RUN_EVENT: ${{ github.event.workflow_run.event }}
-        run: |
-          set -euo pipefail
-
-          # Which pull request, and is this still its latest commit?
-          if [ "$RUN_EVENT" = workflow_run ]; then
-            # The review ran after the tests, from the default branch's workflow,
-            # so its target.json can be trusted to name the pull request.
-            if [ ! -f target.json ]; then echo "The review did not run for a pull request."; exit 0; fi
-            PR=$(jq -r .pr target.json); SHA=$(jq -r .sha target.json)
-          else
-            PR=${PR_FROM_EVENT:-$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty')}
-          fi
-          if [ -z "$PR" ]; then echo "No pull request for $SHA."; exit 0; fi
-          pr_json=$(gh api "repos/$GH_REPO/pulls/$PR")
-          if [ "$(jq -r .state <<<"$pr_json")" != open ] || [ "$(jq -r .head.sha <<<"$pr_json")" != "$SHA" ]; then
-            echo "Pull request #$PR is closed or has newer commits; their own review decides."
-            exit 0
-          fi
-          # Two test workflows that finish together can start two reviews of the same commit.
-          # Count a fix round only once per commit.
-          if gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
-               --jq '.[] | select(.user.login == "github-actions[bot]") | .body | split("\n")[0]' \
-               | grep -qxF -- "<!-- claude-review: fix sha=$SHA -->"; then
-            echo "This commit was already sent back to the coder."
-            exit 0
-          fi
-          AUTHOR=$(jq -r .user.login <<<"$pr_json")
-          BRANCH=$(jq -r .head.ref <<<"$pr_json")
-          BASE=$(jq -r .base.ref <<<"$pr_json")
-          LINES=$(jq '.additions + .deletions' <<<"$pr_json")
-
-          # The rules, always from the base branch.
-          config=$(gh api "repos/$GH_REPO/contents/.claude/pipeline.yml?ref=$BASE" --jq .content 2>/dev/null | base64 -d 2>/dev/null | yq -o=json '.' 2>/dev/null || true)
-          [ -n "$config" ] || config='{}'
-          MODE=$(jq -r '.auto_merge | if . == true then "on" elif . == null or . == false then "off" else . end' <<<"$config")
-          MAX_LINES=$(jq -r '.max_lines // 300' <<<"$config")
-          mapfile -t PROTECTED < <(jq -r '(.protected_paths // [])[]' <<<"$config")
-
-          # The review's result.
-          RESULT='{}'
-          if [ -f review.json ] && [ "$(jq -r .sha review.json)" = "$SHA" ]; then
-            RESULT=$(jq -c .result review.json)
-          elif [ "$CONCLUSION" != failure ] && [ "$CONCLUSION" != timed_out ]; then
-            echo "The review did not run (conclusion: $CONCLUSION)."
-            exit 0
-          fi
-          VERDICT=$(jq -r '.verdict // empty' <<<"$RESULT")
-          jq -r '.findings // "No findings."' <<<"$RESULT" > findings.md
-          jq -r '.goal // empty' <<<"$RESULT" > goal.md
-
-          # Its goal: the issues it closes, read from GitHub now, not from its description.
-          ISSUES=$(gh pr view "$PR" --json closingIssuesReferences \
-            | jq -c --arg prefix "$GITHUB_SERVER_URL/$GH_REPO/issues/" \
-              '[.closingIssuesReferences[] | select(.url | ascii_downcase | startswith($prefix | ascii_downcase)) | .number] | sort')
-          REVIEWED_ISSUES=$(jq -c '.issues // null' review.json 2>/dev/null || echo null)
-          goal_missed=false
-          if [ "$VERDICT" != tests_failed ] && [ "$ISSUES" != "[]" ] && [ "$(jq -r '.goal_met // false' <<<"$RESULT")" != true ]; then goal_missed=true; fi
-
-          reasons=()
-          state=""
-          if [ -z "$VERDICT" ]; then
-            state=human
-            reasons+=("The review did not finish, so nothing was checked.")
-          fi
-
-          # Tests or checks skipped, disabled or deleted.
-          tampered=false
-          [ "$(jq -r '.tests_weakened // false' <<<"$RESULT")" = true ] && tampered=true
-          tamper_re='\.(skip|only)\(|\b(xit|xdescribe|xtest|fit|fdescribe)\(|@(Disabled|Ignore)\b|pytest\.mark\.(skip|xfail)|unittest\.skip|t\.Skip\(|eslint-disable|@ts-(ignore|nocheck|expect-error)|#[[:space:]]*(noqa|type:[[:space:]]*ignore|pragma: no cover)|#\[ignore\]|passWithNoTests'
-          DIFF=$(gh pr diff "$PR")
-          ADDED=$(grep -E '^\+' <<<"$DIFF" | grep -v '^+++' || true)
-          if grep -Eq "$tamper_re" <<<"$ADDED"; then tampered=true; fi
-          FILES=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
-          REMOVED=$(gh api "repos/$GH_REPO/pulls/$PR/files" --paginate --jq '.[] | select(.status == "removed") | .filename')
-          if grep -Eiq '(^|/)(tests?|__tests__|specs?)/|[._-](test|spec)s?\.' <<<"$REMOVED"; then tampered=true; fi
-
-          if [ -z "$state" ] && { [ "$VERDICT" = fix ] || [ "$VERDICT" = tests_failed ] || [ "$tampered" = true ] || [ "$goal_missed" = true ]; }; then
-            if [ "$tampered" = true ]; then
-              [ "$(cat findings.md)" != "No findings." ] || : > findings.md
-              printf '\n- Tests or checks were skipped, disabled, deleted or loosened. Make them pass for real instead. (security)\n' >> findings.md
-            fi
-            if [ "$goal_missed" = true ]; then
-              [ "$(cat findings.md)" != "No findings." ] || : > findings.md
-              printf '\n- It does not yet do everything its issue asks, or it does more than that: see Goal below. Do what is missing and take out what the issue does not ask for. (bug)\n' >> findings.md
-            fi
-            rounds=$(gh api "repos/$GH_REPO/issues/$PR/comments" --paginate \
-              --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | startswith("<!-- claude-review: fix")) | .id' | wc -l)
-            if [ "$rounds" -lt 3 ]; then
-              state=fix
-              title="Needs fix (round $((rounds + 1)) of 3)"
-              [ "$VERDICT" != tests_failed ] || title="Tests failed, so it was not reviewed (round $((rounds + 1)) of 3)"
-            else
-              state=human
-              reasons+=("It still has problems after 3 fix rounds.")
-            fi
-          fi
-
-          # The review passed: can it merge on its own?
-          if [ -z "$state" ]; then
-            for n in $(jq -r '.[]' <<<"$ISSUES"); do
-              if gh issue view "$n" --json labels --jq '.labels[].name' | grep -qx 'risk:high'; then
-                reasons+=("Its issue #$n is marked risk:high, so it always needs you.")
-              fi
-            done
-            if [ "$ISSUES" = "[]" ]; then
-              reasons+=("It closes no issue, so there is no goal to check it against.")
-            elif [ "$REVIEWED_ISSUES" != "$ISSUES" ]; then
-              reasons+=("The issues it closes changed after the review, so the review checked a different goal.")
-            fi
-            if [[ "$BRANCH" =~ ^task/([0-9]+)$ ]] && ! jq -e --argjson n "${BASH_REMATCH[1]}" 'index($n) != null' <<<"$ISSUES" >/dev/null; then
-              reasons+=("Its branch is $BRANCH, but it does not close #${BASH_REMATCH[1]}.")
-            fi
-            [ "$(jq -r '.evidence_ok // false' <<<"$RESULT")" = true ] || reasons+=("The description does not show the verification evidence.")
-            [ "$(jq -r '.sensitive | if . == null then true else . end' <<<"$RESULT")" = false ] || reasons+=("The review says it touches sensitive logic (auth, payments, data or infrastructure).")
-            [ "$LINES" -le "$MAX_LINES" ] || reasons+=("It changes $LINES lines; the limit is $MAX_LINES.")
-            hits=()
-            while IFS= read -r file; do
-              [ -n "$file" ] || continue
-              for pattern in "${PROTECTED[@]}"; do
-                # shellcheck disable=SC2053
-                if [[ "$file" == $pattern ]]; then hits+=("$file"); break; fi
-              done
-            done <<<"$FILES"
-            [ "${#hits[@]}" -eq 0 ] || reasons+=("It changes protected paths: $(printf '%s, ' "${hits[@]:0:5}" | sed 's/, $//').")
-
-            # The project's own checks (CI) must all pass, and at least one must exist.
-            for _ in $(seq 1 60); do
-              runs=$(gh api "repos/$GH_REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name != "Claude review")]')
-              [ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" -eq 0 ] && break
-              sleep 30
-            done
-            if [ "$(jq length <<<"$runs")" -eq 0 ]; then
-              reasons+=("No CI checks ran on it, so its tests are not proven.")
-            elif [ "$(jq '[.[] | select(.status != "completed" or (.conclusion | IN("success", "skipped", "neutral") | not))] | length' <<<"$runs")" -gt 0 ]; then
-              reasons+=("Not all of its CI checks passed.")
-            fi
-
-            if [ "${#reasons[@]}" -gt 0 ]; then state=human
-            elif [ "$MODE" = on ]; then state=merge
-            elif [ "$MODE" = shadow ]; then state=shadow
-            else state=human; reasons+=("It passed every rule, but automatic merge is off in .claude/pipeline.yml.")
-            fi
-          fi
-
-          case "$state" in
-            human)  label=needs-human; title="Needs you" ;;
-            shadow) label=would-auto-merge; title="Would merge on its own (shadow mode)"
-                    reasons+=("It passed every rule. To let pull requests like this merge on their own, set auto_merge: on in .claude/pipeline.yml.") ;;
-            merge)  label=""; title="Merged on its own: it passed every rule" ;;
-            fix)    label=needs-fix ;;
-          esac
-
-          {
-            echo "<!-- claude-review: $state sha=$SHA -->"
-            echo "## Claude review: $title"
-            echo
-            for reason in "${reasons[@]}"; do echo "- $reason"; done
-            [ "${#reasons[@]}" -eq 0 ] || echo
-            if [ -s goal.md ]; then
-              echo "### Goal"
-              echo
-              cat goal.md
-              echo
-            fi
-            echo "### Findings"
-            echo
-            cat findings.md
-          } > comment.md
-
-          # One label per call: gh fails the whole call if any label does not exist.
-          for old in needs-fix needs-human would-auto-merge; do
-            gh pr edit "$PR" --remove-label "$old" >/dev/null 2>&1 || true
-          done
-          if [ "$state" = merge ]; then
-            if err=$(gh pr merge "$PR" --squash --match-head-commit "$SHA" 2>&1); then
-              gh pr comment "$PR" --body-file comment.md
-              exit 0
-            fi
-            state=human; label=needs-human
-            sed -i "1s/.*/<!-- claude-review: human sha=$SHA -->/; 2s/.*/## Claude review: Needs you/" comment.md
-            printf '\nIt passed every rule, but GitHub refused the merge:\n\n```\n%s\n```\n' "$err" >> comment.md
-          fi
-          gh pr comment "$PR" --body-file comment.md
-          gh pr edit "$PR" --add-label "$label"
-          if [ "$state" != fix ]; then gh pr edit "$PR" --add-assignee "$AUTHOR"; fi
+        run: .github/scripts/decide.sh
