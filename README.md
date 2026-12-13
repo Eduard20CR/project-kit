@@ -51,7 +51,13 @@ Then, in Claude Code:
 
 ### 2. Set up GitHub
 
-1. **Claude secret.** Type `/install-github-app` in Claude Code. If it adds its own review workflow, delete that one: the kit has its own. Or save a token from `claude setup-token` as the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (or an API key as `ANTHROPIC_API_KEY`).
+1. **Claude secret.** The review runs on your Claude subscription, not on paid API credits. Run `claude setup-token`, copy the token it prints, and save it as a repository secret:
+
+   ```bash
+   gh secret set CLAUDE_CODE_OAUTH_TOKEN
+   ```
+
+   `gh` asks for the value; paste the token. The token lasts one year: run both commands again when reviews start failing to sign in.
 2. **Labels.** Run:
 
    ```bash
@@ -98,7 +104,7 @@ It runs two coders at a time, each in its own worktree. It never merges.
 
 ## How a pull request merges
 
-Each pull request is reviewed with `/code-review` and `/security-review`, and checked against the issue it closes. The issue is read from GitHub, so a pull request cannot change its own goal.
+Each pull request is reviewed by the `reviewer` agent: `/code-review`, `/security-review`, and a check against the issue it closes. The workflow takes the agent from `main`, so a pull request cannot change its own review rules. The issue is read from GitHub, so a pull request cannot change its own goal.
 
 If the review finds a problem, or a criterion is not met, the pull request gets `needs-fix` and goes back to a coder. After 3 rounds it comes to you.
 
@@ -122,11 +128,12 @@ These rules live in `.claude/pipeline.yml`. It starts in `shadow` mode: a pull r
 | `claude-md.md` | The repo's rules for Claude. |
 | `agents/master.md` | Takes your request and sends coders. |
 | `agents/coder.md` | Builds one task, or fixes one pull request. |
+| `agents/reviewer.md` | Reviews one pull request. The review workflow runs it; you can too, with `claude --agent reviewer`. |
 | `skills/plan-sprint` | Creates a sprint milestone. |
 | `skills/verify` | Proves a change works, with real output. |
 | `skills/clean-branches` | Deletes merged branches and saves leftover work. |
 | `skills/check-docs` | Fixes docs that no longer match the code. |
-| `workflows/claude-review.yml` | Reviews each pull request. Read-only. |
+| `workflows/claude-review.yml` | Runs the reviewer on each pull request. Read-only. |
 | `workflows/claude-decide.yml` | Labels each pull request and merges the safe ones. |
 | `pipeline.yml` | The merge rules. |
 | `issue-templates/` | Forms for epic, story, technical item, task, bug, spike and retro. |

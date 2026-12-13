@@ -26,7 +26,7 @@ Everything in the repo is in English: code, docs, commits and pull requests. The
 - **The user** writes and approves the specs, plans sprints with `plan-sprint`, and merges what comes to them.
 - **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders.
 - **The `coder` agent** builds one task, or fixes one pull request.
-- **The review workflows** review each pull request, label it, and merge it when every rule in `.claude/pipeline.yml` holds. Only they set `needs-fix`, `needs-human` and `would-auto-merge`.
+- **The review workflows** run the `reviewer` agent on each pull request, label it, and merge it when every rule in `.claude/pipeline.yml` holds. Only they set `needs-fix`, `needs-human` and `would-auto-merge`.
 
 ## Rules
 
