@@ -68,9 +68,9 @@ At the end, the script lists these steps:
 2. **In Claude Code:** type `/setup-matt-pocock-skills` and choose GitHub. If it offers triage labels (`needs-triage`, `ready-for-agent` and others), the kit does not use them. Then ask Claude to fill in the "This project" part of `.claude/skills/verify/SKILL.md`: how to run the checks, start the app and try a feature.
 3. **Commit** the new files on a branch and open a pull request.
 
-If the repo already had a `CLAUDE.md`, the script keeps it and asks you to merge the kit's template into it. If it has the old review workflow, the script asks you to delete it.
+If the repo already had a `CLAUDE.md`, the script keeps it and asks you to merge the kit's template into it. If it has the old review workflow or the old master agent, the script asks you to delete them.
 
-To be asked less while the master works, start it with `claude --agent master --permission-mode auto`.
+To be asked less while the master works, start Claude Code with `claude --permission-mode auto`.
 
 ### 3. Write the backlog
 
@@ -83,18 +83,18 @@ Stories stay short until they enter a sprint.
 
 1. **Refine.** For each story you want, say "refine #12". Claude asks questions, writes the acceptance criteria and creates the tasks, each with the seams to test.
 2. **Plan.** Type `/plan-sprint`. It shows the tasks in order, with what blocks what. You confirm, and it creates the milestone.
-3. **Build.** Run `claude --agent master` and give it the milestone link. To build one hard task with Claude yourself, type `/implement #n` instead.
+3. **Build.** Type `/master` with the milestone link. To build one hard task with Claude yourself, type `/implement #n` instead.
 4. **Merge.** Pull requests labeled `needs-human` passed the review and wait for you. Ones labeled `needs-fix` are drafts that still failed after 3 rounds.
 5. **Close.** Type `/clean-branches` to delete merged branches, then `/check-docs` to fix docs that no longer match the code. Fill in a Retro issue if you want one.
 
 ## The master
 
-The master is the one place to start building. Give it any of these:
+The master is the one place to start building. In any Claude Code session, on your computer or in the cloud, type `/master` and then one of these:
 
-- **A sprint:** "run https://github.com/you/repo/milestone/3". It follows the order, and a task waits until what blocks it is merged.
-- **An issue:** "do #42". If it has sub-issues, it does those in order.
-- **A pull request:** "fix PR 15". A coder fixes your comments, and the reviewers check it again.
-- **Words:** "add a dark mode toggle". It writes the task issues, shows them to you, and builds only after you say yes.
+- **A sprint:** `/master https://github.com/you/repo/milestone/3`. It follows the order, and a task waits until what blocks it is merged.
+- **An issue:** `/master #42`. If it has sub-issues, it does those in order.
+- **A pull request:** `/master fix PR 15`. A coder fixes your comments, and the reviewers check it again.
+- **Words:** `/master add a dark mode toggle`. It writes the task issues, shows them to you, and builds only after you say yes.
 
 It runs two coders at a time, each in its own folder (a git worktree next to your repo). It merges only what the approver says is safe.
 
@@ -123,7 +123,7 @@ These always go to you, whatever the approver thinks:
 
 Pull requests you asked the master to fix ("fix PR 15") always come back to you.
 
-To add a reviewer, add its agent file to `.claude/agents/` and its name to step 4 of `master.md`.
+To add a reviewer, add its agent file to `.claude/agents/` and its name to step 4 of `skills/master/SKILL.md`.
 
 ## What is in the kit
 
@@ -131,12 +131,12 @@ To add a reviewer, add its agent file to `.claude/agents/` and its name to step 
 |---|---|
 | `setup.sh` (at the kit's root) | Adds the kit to a repo. |
 | `claude-md.md` | The repo's rules for Claude. |
-| `agents/master.md` | Takes your request and sends coders. |
 | `agents/coder.md` | Builds one task, or fixes one pull request. |
 | `agents/security-reviewer.md` | Checks a finished task for security problems. |
 | `agents/design-reviewer.md` | Checks a finished task against its issue and the architecture. |
 | `agents/code-reviewer.md` | Checks a finished task for bugs and weak tests. |
 | `agents/approver.md` | Decides if a reviewed task merges on its own or waits for you. |
+| `skills/master` | `/master`: takes your request and sends coders. |
 | `skills/plan-sprint` | Creates a sprint milestone. |
 | `skills/verify` | Proves a change works, with real output. |
 | `skills/clean-branches` | Deletes merged branches and saves leftover work. |

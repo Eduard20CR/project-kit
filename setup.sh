@@ -53,6 +53,9 @@ place_new "$T/data-model.md"   docs/data-model.md
 if [ -e .github/workflows/claude-review.yml ] || [ -e .claude/agents/reviewer.md ]; then
   todo "Delete .github/workflows/claude-review.yml and .claude/agents/reviewer.md: the review now runs in your Claude Code session."
 fi
+if [ -e .claude/agents/master.md ]; then
+  todo "Delete .claude/agents/master.md: the master is now the /master skill."
+fi
 
 say "Installing Matt Pocock's skills..."
 if grep -qs 'mattpocock-skills' .claude/settings.json; then

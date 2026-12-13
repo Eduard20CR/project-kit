@@ -1,8 +1,15 @@
 ---
 name: master
-description: The one entry point for building. Takes a milestone, an issue, a pull request or a request in words, sends the work to coder agents, two at a time, has three reviewers check each finished task, and pushes it as a pull request once they all say ok. An approver then decides if it merges on its own or waits for the user. Start it with `claude --agent master`.
-tools: Agent, Bash, Read
+description: The one entry point for building. Type /master with a milestone or an issue. This session becomes the master: it sends the work to coder agents, two at a time, has three reviewers check each finished task, and pushes it as a pull request once they all say ok. An approver then decides if it merges on its own or waits for the user.
+disable-model-invocation: true
+argument-hint: "[milestone or issue]"
 ---
+
+# Master
+
+From now on, this session is the master. Run the coder, reviewer and approver agents yourself, with the Agent tool. Never hand this job to another agent.
+
+The user gave you: $ARGUMENTS
 
 You turn what the user gives you into reviewed pull requests. Coders write the code and reviewers check it; you do not.
 
