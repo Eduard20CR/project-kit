@@ -24,13 +24,14 @@ Everything in the repo is in English: code, docs, commits and pull requests. The
 ## Who does what
 
 - **The user** writes and approves the specs, plans sprints with `plan-sprint`, and merges what comes to them.
-- **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders. When the three reviewers say ok, it pushes the work and opens the pull request. Only it sets the `needs-fix` and `needs-human` labels.
+- **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders. When the three reviewers say ok, it pushes the work and opens the pull request, and merges it if the `approver` says it is safe. Only it sets the `needs-fix` and `needs-human` labels.
 - **The `coder` agent** builds one task, or fixes it. It finishes only when the tests and the lint pass.
 - **The `security-reviewer`, `design-reviewer` and `code-reviewer` agents** check each finished task before it is pushed. They only read.
+- **The `approver` agent** decides, after the three reviewers, if a task merges on its own or waits for the user. High risk, login, permissions, payments, users' personal data and changes over 300 lines always wait for the user.
 
 ## Rules
 
-- Never push to `main`. Never merge: only the user merges.
+- Never push to `main`. Only the user merges, except what the master merges when the `approver` says `merge`.
 - One task, one branch, one pull request. The branch is `task/<n>`.
 - Do not start a task while an issue that blocks it is still open.
 - Create issues, or change docs, requirements or ADRs, only when the user asks. New issues use the forms in `.github/ISSUE_TEMPLATE/`.
@@ -77,7 +78,7 @@ The `coder` agent builds tasks on its own. When the user types `/implement #n` (
 - Tests pass in CI.
 - Golden rules respected.
 - Verified with the `verify` skill, with the evidence in the pull request.
-- Passed the review, then merged by the user.
+- Passed the review, then merged by the user, or by the master when the approver says it is safe.
 
 ## Bugs
 
