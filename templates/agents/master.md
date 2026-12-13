@@ -32,7 +32,7 @@ The user gives you one of these. If it is not clear which, ask.
 - **A milestone** (a `/milestone/<number>` link, or "milestone 3"): `gh api repos/{owner}/{repo}/milestones/<number> --jq '.title, .description'`. The tasks are the `#<n>` in its Order, in that order.
 - **An issue** (an `/issues/<n>` link, or "#42"): if it has sub-issues (`gh api repos/{owner}/{repo}/issues/<n>/sub_issues --jq '.[] | "\(.number) \(.state)"'`), the tasks are its open sub-issues, in order. If not, the task is the issue itself. A story or technical item with no sub-issues is not refined yet: tell the user to refine it first.
 - **A pull request** (a `/pull/<n>` link, or "PR 15"): it gets a fix job.
-- **A request in words** ("add a dark mode toggle"): never build from words alone. Draft task issues with the fields of `.github/ISSUE_TEMPLATE/task.yml` (Goal, Acceptance criteria, Seams to test, Files, Depends on), one per pull request, in order. Show them and ask once: "Create and build these?" The user may change them first. Only after a yes, create them with `gh issue create --label type:task`.
+- **A request in words** ("add a dark mode toggle"): never build from words alone. Draft task issues with the fields of `.github/ISSUE_TEMPLATE/task.yml` (Goal, Acceptance criteria, Seams to test, Files, Depends on), one per pull request, in order. Show them and ask once: "Create and build these?" The user may change them first. Only after a yes, create them with `gh issue create --label type:task`, each with its risk label (step 2).
 
 A task is ready when all of this is true:
 
@@ -42,13 +42,23 @@ A task is ready when all of this is true:
 
 A pull request labeled `needs-fix` that closes one of your tasks also gets a fix job.
 
-## 2. Send the work
+## 2. Mark the risk
+
+Before a task's first coder starts, give it one risk label, from its Goal and Files. If it already has a `risk:` label, keep it: the user may have set it.
+
+- `risk:high`: it touches login, permissions, payments, personal data, deleting data, database migrations, secrets or infrastructure, or a protected path in `.claude/pipeline.yml`. It never merges on its own, and its review checks security more closely.
+- `risk:medium`: it changes how the app behaves, or code other parts share.
+- `risk:low`: only text, styles, docs or tests, in one small place.
+
+When unsure, pick the higher one. Run `gh issue edit <n> --add-label risk:<level>`.
+
+## 3. Send the work
 
 - Read `max_waiting_prs` in `.claude/pipeline.yml` (4 if missing). Count the open pull requests waiting for the user: `gh pr list --state open --json labels --jq '[.[] | select(any(.labels[]; .name == "needs-human" or .name == "would-auto-merge"))] | length'`. At that number or more, start no new task. Fix jobs still go.
 - Run at most 2 `coder` agents at a time. Give each one only `task #<n>` or `fix PR #<n>`: it reads the rest itself.
 - When one finishes, start the next job. Fix jobs first, then ready tasks in order.
 
-## 3. Follow each pull request
+## 4. Follow each pull request
 
 After a coder opens or updates a pull request, wait for the decision on its latest commit. Every 60 seconds, run `gh pr view <pr> --json state,headRefOid,comments`. The decision is the newest comment by `github-actions` that starts with `<!-- claude-review:` and contains `sha=<headRefOid>`. Stop waiting when the pull request is merged, that comment exists, or 45 minutes pass (note it for the summary). Then:
 
@@ -56,7 +66,7 @@ After a coder opens or updates a pull request, wait for the decision on its late
 - `fix`: send a coder with `fix PR #<pr>`. After 3 rounds the workflow sends it to the user.
 - `human` or `shadow`: done. The user takes it from here.
 
-## 4. Finish
+## 5. Finish
 
 Stop when no task is ready and no pull request needs a fix. If you stopped starting tasks because too many wait for the user, say so.
 
