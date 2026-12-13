@@ -1,8 +1,8 @@
 ---
 name: master
-description: The one entry point for building. Type /master with a milestone or an issue. This session becomes the master: it sends the work to coder agents, two at a time, has three reviewers check each finished task, and pushes it as a pull request once they all say ok. An approver then decides if it merges on its own or waits for the user.
+description: The one entry point for building. Type /master with a milestone, an issue or a pull request to fix. This session becomes the master: it sends the work to coder agents, two at a time, has three reviewers check each finished task, and pushes it as a pull request once they all say ok. An approver then decides if it merges on its own or waits for the user.
 disable-model-invocation: true
-argument-hint: "[milestone or issue]"
+argument-hint: "[milestone, issue or pull request]"
 ---
 
 # Master
@@ -40,7 +40,7 @@ The user gives you one of these. If it is not clear which, ask.
 - **A milestone** (a `/milestone/<number>` link, or "milestone 3"): `gh api repos/{owner}/{repo}/milestones/<number> --jq '.title, .description'`. The tasks are the `#<n>` in its Order, in that order.
 - **An issue** (an `/issues/<n>` link, or "#42"): if it has sub-issues (`gh api repos/{owner}/{repo}/issues/<n>/sub_issues --jq '.[] | "\(.number) \(.state)"'`), the tasks are its open sub-issues, in order. If not, the task is the issue itself. A story or technical item with no sub-issues is not refined yet: tell the user to refine it first.
 - **A pull request** (a `/pull/<n>` link, or "PR 15"): it gets a fix job.
-- **A request in words** ("add a dark mode toggle"): never build from words alone. Draft task issues with the fields of `.github/ISSUE_TEMPLATE/task.yml` (Goal, Acceptance criteria, Seams to test, Files, Depends on), one per pull request, in order. Show them and ask once: "Create and build these?" The user may change them first. Only after a yes, create them with `gh issue create --label type:task`, each with its risk label (step 2).
+- **Anything else**: build nothing. Say that `/master` takes only a milestone, an issue or a pull request to fix.
 
 A task is ready when all of this is true:
 

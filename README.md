@@ -94,7 +94,6 @@ The master is the one place to start building. In any Claude Code session, on yo
 - **A sprint:** `/master https://github.com/you/repo/milestone/3`. It follows the order, and a task waits until what blocks it is merged.
 - **An issue:** `/master #42`. If it has sub-issues, it does those in order.
 - **A pull request:** `/master fix PR 15`. A coder fixes your comments, and the reviewers check it again.
-- **Words:** `/master add a dark mode toggle`. It writes the task issues, shows them to you, and builds only after you say yes.
 
 It runs two coders at a time, each in its own folder (a git worktree next to your repo). It merges only what the approver says is safe.
 
