@@ -5,7 +5,7 @@ description: Use before opening or updating a pull request, to prove the change 
 
 # Verify a change
 
-Goal: show, with real output, that the change does what its task asks. The review checks that this evidence is there.
+Goal: show, with real output, that the change does what its task asks. The pull request shows this evidence.
 
 ## Rules
 

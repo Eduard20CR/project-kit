@@ -4,16 +4,16 @@ A kit you add to any repo so Claude Code builds it with you, in sprints.
 
 - You plan. Claude builds, reviews and fixes.
 - The backlog lives in GitHub issues, not in files.
-- Every change is a pull request. Claude reviews it, and you merge it.
+- Every change is a pull request. Claude reviews it before pushing it, and you merge it.
 
-It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and build, and Claude Code's `/code-review` and `/security-review` to review.
+It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and build, and three reviewer agents to check the work in your own Claude Code session.
 
 ## The big picture
 
 1. **You write the backlog.** Epics, stories and technical items, as GitHub issues.
 2. **You plan a sprint.** Refine the stories into tasks, then `/plan-sprint` makes a milestone.
-3. **The master builds it.** Give it the milestone link. Coder agents build each task as a pull request.
-4. **The review checks each pull request.** Bugs, security, and whether it does what its issue asks. Problems go back to a coder, up to 3 times.
+3. **The master builds it.** Give it the milestone link. A coder agent builds each task and makes its tests and lint pass.
+4. **Three reviewers check each task.** Security, design and code. Problems go back to the coder, up to 3 times. Only then is it pushed as a pull request.
 5. **You merge.** Pull requests that pass the review wait for you.
 6. **You close the sprint.** `/clean-branches` and `/check-docs` tidy up.
 
@@ -39,12 +39,11 @@ T="$KIT/templates"
 
 claude plugin install mattpocock-skills@claude-plugins-official --scope project
 
-mkdir -p .claude/agents .claude/skills .github/ISSUE_TEMPLATE .github/workflows docs
+mkdir -p .claude/agents .claude/skills .github/ISSUE_TEMPLATE docs
 cp "$T/claude-md.md" .claude/CLAUDE.md
 cp "$T"/agents/*.md .claude/agents/
 cp -r "$T"/skills/* .claude/skills/
 cp "$T"/issue-templates/* .github/ISSUE_TEMPLATE/
-cp "$T"/workflows/claude-*.yml .github/workflows/
 cp "$T/architecture.md" "$T/data-model.md" docs/
 [ -e README.md ] || cp "$T/readme.md" README.md
 
@@ -65,12 +64,11 @@ If the plugin install says the marketplace is missing, run `claude plugin market
 
 At the end, the script lists these steps:
 
-1. **Claude secret.** Run `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN` and paste the token. Reviews then run on your Claude subscription, not on paid API credits. The token lasts one year.
-2. **Protect main.** Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on "Require a pull request before merging" and "Block force pushes". Leave "Required approvals" at 0, because GitHub does not let you approve your own pull request.
-3. **In Claude Code:** type `/setup-matt-pocock-skills` and choose GitHub. If it offers triage labels (`needs-triage`, `ready-for-agent` and others), the kit does not use them. Then ask Claude to fill in the "This project" part of `.claude/skills/verify/SKILL.md`: how to run the checks, start the app and try a feature.
-4. **Commit** the new files on a branch and open a pull request.
+1. **Protect main.** Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on "Require a pull request before merging" and "Block force pushes". Leave "Required approvals" at 0, because GitHub does not let you approve your own pull request.
+2. **In Claude Code:** type `/setup-matt-pocock-skills` and choose GitHub. If it offers triage labels (`needs-triage`, `ready-for-agent` and others), the kit does not use them. Then ask Claude to fill in the "This project" part of `.claude/skills/verify/SKILL.md`: how to run the checks, start the app and try a feature.
+3. **Commit** the new files on a branch and open a pull request.
 
-If the repo already had a `CLAUDE.md`, the script keeps it and asks you to merge the kit's template into it.
+If the repo already had a `CLAUDE.md`, the script keeps it and asks you to merge the kit's template into it. If it has the old review workflow, the script asks you to delete it.
 
 To be asked less while the master works, start it with `claude --agent master --permission-mode auto`.
 
@@ -86,7 +84,7 @@ Stories stay short until they enter a sprint.
 1. **Refine.** For each story you want, say "refine #12". Claude asks questions, writes the acceptance criteria and creates the tasks, each with the seams to test.
 2. **Plan.** Type `/plan-sprint`. It shows the tasks in order, with what blocks what. You confirm, and it creates the milestone.
 3. **Build.** Run `claude --agent master` and give it the milestone link. To build one hard task with Claude yourself, type `/implement #n` instead.
-4. **Review and merge.** Pull requests labeled `needs-human` passed the review. The comment on each says what it found.
+4. **Merge.** Pull requests labeled `needs-human` passed the review. Ones labeled `needs-fix` are drafts that still failed after 3 rounds.
 5. **Close.** Type `/clean-branches` to delete merged branches, then `/check-docs` to fix docs that no longer match the code. Fill in a Retro issue if you want one.
 
 ## The master
@@ -95,27 +93,28 @@ The master is the one place to start building. Give it any of these:
 
 - **A sprint:** "run https://github.com/you/repo/milestone/3". It follows the order, and a task waits until what blocks it is merged.
 - **An issue:** "do #42". If it has sub-issues, it does those in order.
-- **A pull request:** "fix PR 15". A coder fixes the review findings and your comments.
+- **A pull request:** "fix PR 15". A coder fixes your comments, and the reviewers check it again.
 - **Words:** "add a dark mode toggle". It writes the task issues, shows them to you, and builds only after you say yes.
 
-It runs two coders at a time, each in its own worktree. It never merges.
+It runs two coders at a time, each in its own folder (a git worktree next to your repo). It never merges.
 
 Before a task starts, the master gives it a risk label: `risk:low` (text, styles, docs), `risk:medium` (normal changes) or `risk:high` (login, payments, personal data, migrations, infrastructure). High risk gets a closer security review. You can change the label yourself before it starts.
 
-The coder and the reviewer use the same model (`model: opus` in both agent files). A weaker reviewer rejects good code and causes extra fix rounds. To change the model, change both.
+The coder and the three reviewers use the same model (`model: opus` in each agent file). A weaker reviewer rejects good code and causes extra fix rounds. To change the model, change all four.
 
-## How a pull request is reviewed
+## How the work is reviewed
 
-The workflow `claude-review.yml` runs on each pull request:
+Everything runs in your Claude Code session, on your computer or in the cloud, with your Claude subscription. Nothing runs in GitHub.
 
-1. It gets the pull request's code. It can only read it, and never runs it.
-2. It takes the `reviewer` agent from `main`, so a pull request cannot change its own review.
-3. The reviewer runs `/code-review`, `/security-review`, and checks the issue the pull request closes. It reads the issue from GitHub, so a pull request cannot change its own goal.
-4. It posts what it found as a comment and adds a label:
-   - `needs-fix`: something must be fixed. The master sends it back to a coder, up to 3 times.
-   - `needs-human`: nothing to fix. You review it and merge it.
+1. The coder does not finish until the tests and the lint pass.
+2. The master sends the three reviewers at the same time. They only read the code:
+   - `security-reviewer`: secrets, exposed data, input used without checking.
+   - `design-reviewer`: does what the issue asks, follows the architecture and the ADRs.
+   - `code-reviewer`: bugs, tests that prove the work, clear names.
+3. If any of them finds a problem, the master sends it back to the coder, up to 3 times.
+4. When all three say ok, the master pushes the branch, opens the pull request and labels it `needs-human`. After 3 rounds it opens a draft labeled `needs-fix`.
 
-It uses your Claude subscription token, never paid API credits. Pull requests from forks are not reviewed.
+To add a reviewer, add its agent file to `.claude/agents/` and its name to step 4 of `master.md`.
 
 ## What is in the kit
 
@@ -125,12 +124,13 @@ It uses your Claude subscription token, never paid API credits. Pull requests fr
 | `claude-md.md` | The repo's rules for Claude. |
 | `agents/master.md` | Takes your request and sends coders. |
 | `agents/coder.md` | Builds one task, or fixes one pull request. |
-| `agents/reviewer.md` | Reviews one pull request. The review workflow runs it; you can too, with `claude --agent reviewer`. |
+| `agents/security-reviewer.md` | Checks a finished task for security problems. |
+| `agents/design-reviewer.md` | Checks a finished task against its issue and the architecture. |
+| `agents/code-reviewer.md` | Checks a finished task for bugs and weak tests. |
 | `skills/plan-sprint` | Creates a sprint milestone. |
 | `skills/verify` | Proves a change works, with real output. |
 | `skills/clean-branches` | Deletes merged branches and saves leftover work. |
 | `skills/check-docs` | Fixes docs that no longer match the code. |
-| `workflows/claude-review.yml` | Runs the reviewer on each pull request, posts what it found and labels it. |
 | `issue-templates/` | Forms for epic, story, technical item, task, bug, spike and retro. |
 | `readme.md`, `architecture.md`, `data-model.md` | Doc templates for the project. |
 

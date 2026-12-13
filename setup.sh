@@ -46,11 +46,13 @@ else
 fi
 for f in "$T"/agents/*.md;           do place "$f" ".claude/agents/$(basename "$f")"; done
 for f in "$T"/issue-templates/*;     do place "$f" ".github/ISSUE_TEMPLATE/$(basename "$f")"; done
-for f in "$T"/workflows/claude-*.yml; do place "$f" ".github/workflows/$(basename "$f")"; done
 (cd "$T/skills" && find . -type f) | while read -r f; do place "$T/skills/${f#./}" ".claude/skills/${f#./}"; done
 place_new "$T/readme.md"       README.md
 place_new "$T/architecture.md" docs/architecture.md
 place_new "$T/data-model.md"   docs/data-model.md
+if [ -e .github/workflows/claude-review.yml ] || [ -e .claude/agents/reviewer.md ]; then
+  todo "Delete .github/workflows/claude-review.yml and .claude/agents/reviewer.md: the review now runs in your Claude Code session."
+fi
 
 say "Installing Matt Pocock's skills..."
 if grep -qs 'mattpocock-skills' .claude/settings.json; then
@@ -98,7 +100,6 @@ say ""
 say "Done. Still yours to do:"
 n=0
 step() { n=$((n + 1)); say "$n. $*"; }
-step "Claude secret: run 'claude setup-token', then 'gh secret set CLAUDE_CODE_OAUTH_TOKEN' and paste the token. Reviews then use your Claude subscription."
 step "Protect main: Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on 'Require a pull request before merging' and 'Block force pushes'. Leave 'Required approvals' at 0."
 step "In Claude Code: type /setup-matt-pocock-skills and choose GitHub. Then ask Claude to fill in the 'This project' part of .claude/skills/verify/SKILL.md."
 for t in ${TODO[@]+"${TODO[@]}"}; do step "$t"; done
