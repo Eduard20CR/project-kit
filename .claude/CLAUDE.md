@@ -9,4 +9,5 @@ This repo is a kit of templates that the user copies into other repos (see `READ
 - The skills of the `mattpocock-skills` plugin are used as they are: do not copy or edit them. A kit template wins over a skill's own format.
 - Every change goes through a pull request. Never push to `main` and never merge.
 - Never touch secrets or `.env` files.
+- Write for anyone to understand at once: short sentences, plain words, nothing that is not needed.
 - After changing files, list their paths with one line each about what changed. Do not paste their content in the chat.

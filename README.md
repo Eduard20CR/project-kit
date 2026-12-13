@@ -1,66 +1,58 @@
 # Project Kit
 
-Project Kit is a set of templates and rules for Claude Code that you mount on any repo, new or existing, to work in Scrum sprints. The backlog lives in your issue tracker (GitHub by default), not in files in the repo.
+A kit you add to any repo so Claude Code builds it with you, in sprints.
 
-It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and build, and Claude Code's built-in `/code-review` and `/security-review` to review pull requests.
+- You plan. Claude builds, reviews and fixes.
+- The backlog lives in GitHub issues, not in files.
+- Every change is a pull request. Small, safe ones can merge on their own. The rest come to you.
 
-## How it works
+It uses [Matt Pocock's skills](https://github.com/mattpocock/skills) to plan and build, and Claude Code's `/code-review` and `/security-review` to review.
 
-1. **Mount it.** From the root of your repo, install Matt Pocock's skills as a Claude Code plugin, which updates itself:
+## The big picture
 
-   ```bash
-   claude plugin install mattpocock-skills@claude-plugins-official --scope project
-   ```
+1. **You write the backlog.** Epics, stories and technical items, as GitHub issues.
+2. **You plan a sprint.** Refine the stories into tasks, then `/plan-sprint` makes a milestone.
+3. **The master builds it.** Give it the milestone link. Coder agents build each task as a pull request.
+4. **The review checks each pull request.** Bugs, security, and whether it does what its issue asks. Problems go back to a coder, up to 3 times.
+5. **It merges or comes to you.** Small, safe pull requests merge on their own. The rest wait for you.
+6. **You close the sprint.** `/clean-branches` and `/check-docs` tidy up.
 
-   This records the plugin in the repo's `.claude/settings.json`, so anyone else who works on the repo runs the same command. If the repo already has copies of Matt's skills in `.claude/skills/`, delete them: with both, every skill loads twice.
+## Set up a repo (once)
 
-   Then copy the kit in:
+### 1. Add the kit
 
-   ```bash
-   KIT=path/to/project-kit
-   mkdir -p .claude/agents .claude/skills .github/workflows
-   cp "$KIT/templates/claude-md.md" .claude/CLAUDE.md
-   cp "$KIT"/templates/agents/*.md .claude/agents/
-   cp -r "$KIT"/templates/skills/* .claude/skills/
-   cp -r "$KIT/templates/issue-templates" .github/ISSUE_TEMPLATE
-   cp "$KIT/templates/pipeline.yml" .claude/pipeline.yml
-   cp "$KIT"/templates/workflows/claude-*.yml .github/workflows/
-   ```
+From the root of your repo, install Matt's skills as a plugin:
 
-   If the repo already has a `CLAUDE.md`, add the template's sections to it instead of copying it. Then type `/setup-matt-pocock-skills`: it asks where the issues live (GitHub, GitLab or local files) and writes it in `docs/agents/issue-tracker.md`. To change trackers later, you change that file.
+```bash
+claude plugin install mattpocock-skills@claude-plugins-official --scope project
+```
 
-   Last, ask Claude to fill in the "This project" section of `.claude/skills/verify/SKILL.md` (how to run the checks, start the app and use a feature). Agents use it to prove each change works.
+If the repo already has copies of Matt's skills in `.claude/skills/`, delete them. Otherwise every skill loads twice.
 
-2. **Context and backlog.** Type `/grill-with-docs`: Claude interviews you about the project and writes its words in `GLOSSARY.md` and its decisions in `docs/adr/`. Then type `/to-tickets`: Claude proposes the epics and stories, each with a size and a priority, and once you approve them it creates them as issues. No specs yet: a story gets its detail when it enters a sprint.
+Then copy the kit in:
 
-3. **Sprint.** Ask Claude to refine each story you want in the sprint (for example, "refine #12"): it asks you questions, writes the acceptance criteria in the issue and creates its tasks as sub-issues. Then type `/plan-sprint`: it shows you the sprint's tasks in order with their blockers, and once you confirm, it creates the milestone, adds the issues and sets the "blocked by" links.
+```bash
+KIT=path/to/project-kit
+mkdir -p .claude/agents .claude/skills .github/workflows
+cp "$KIT/templates/claude-md.md" .claude/CLAUDE.md
+cp "$KIT"/templates/agents/*.md .claude/agents/
+cp -r "$KIT"/templates/skills/* .claude/skills/
+cp -r "$KIT/templates/issue-templates" .github/ISSUE_TEMPLATE
+cp "$KIT/templates/pipeline.yml" .claude/pipeline.yml
+cp "$KIT"/templates/workflows/claude-*.yml .github/workflows/
+```
 
-4. **Build and review.** Each task becomes one branch and one pull request, in one of two ways:
-   - With you, for the hard ones: type `/implement #n`.
-   - On its own: run `claude --agent master` and tell it what to do. It sends the work to coder agents, two at a time, each in its own worktree, and follows every pull request through review:
-     - A sprint: "run https://github.com/you/repo/milestone/3". It follows the sprint's order, and a task waits until every task that blocks it is merged.
-     - One issue: "do #42". If it has sub-issues, it does those in order.
-     - A pull request: "fix PR 15". A coder addresses its review findings and your comments.
-     - Something in words: "add a dark mode toggle". It drafts the task issues, shows them to you, and builds them only after you say yes.
+If the repo already has a `CLAUDE.md`, merge the template into it instead.
 
-   Every pull request is reviewed with `/code-review` and `/security-review`, and checked against the issue it closes, read from GitHub: each acceptance criterion must be met, with nothing the issue does not ask for. If the review finds a problem or a criterion not met, it is labeled `needs-fix` and the master sends it back to a coder, up to 3 rounds. If it passes, it merges on its own only when all of this holds; if not, it is labeled `needs-human`, assigned to you, and the comment says why:
-   - It closes an issue and meets every acceptance criterion of it. A pull request that closes no issue always comes to you.
-   - The project's CI checks ran and passed.
-   - The pull request shows the `verify` evidence.
-   - No test, lint rule or type check was skipped, disabled or deleted.
-   - The review found no problem and nothing sensitive (auth, payments, data, infrastructure).
-   - It changes no protected path and stays under the line limit.
+Then, in Claude Code:
 
-   Those rules live in `.claude/pipeline.yml`: the mode, the line limit, the protected paths, and how many pull requests may wait for you before the master pauses. It starts in `shadow` mode: a pull request that would merge on its own gets the `would-auto-merge` label instead, and you merge it. When you trust it, set `auto_merge: on` in a pull request of its own.
+- Type `/setup-matt-pocock-skills` and choose GitHub for the issues.
+- Ask Claude to fill in the "This project" part of `.claude/skills/verify/SKILL.md`: how to run the checks, start the app and try a feature.
 
-5. **Clean up.** Each task leaves a branch and a worktree. After a sprint, type `/clean-branches`: it deletes the merged ones and offers a pull request for any work left behind, after you confirm. Then type `/check-docs`: it compares the docs with the code merged in the sprint, lists what no longer matches, and opens a pull request that fixes only docs. When an ADR clashes with the code, it asks you which is right and leaves the ADR alone.
+### 2. Set up GitHub
 
-## Set up GitHub once
-
-The agents and the review workflows need these steps, done by hand once per repo:
-
-1. **Claude for the review workflow.** In Claude Code, type `/install-github-app`: it installs the Claude GitHub App on the repo and saves the secret. If it also adds a code review workflow, delete that one: the kit brings its own. To do it by hand instead, run `claude setup-token` and save the token as the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (Settings > Secrets and variables > Actions > New repository secret), or save an API key as `ANTHROPIC_API_KEY`.
-2. **Labels.** From the repo, run:
+1. **Claude secret.** Type `/install-github-app` in Claude Code. If it adds its own review workflow, delete that one: the kit has its own. Or save a token from `claude setup-token` as the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (or an API key as `ANTHROPIC_API_KEY`).
+2. **Labels.** Run:
 
    ```bash
    gh label create needs-fix --color D93F0B --description "The review found something to fix" --force
@@ -70,25 +62,84 @@ The agents and the review workflows need these steps, done by hand once per repo
    gh label create type:task --color 1D76DB --force
    ```
 
-3. **Protect main.** Settings > Rules > Rulesets > New branch ruleset. Target the default branch, turn on "Require a pull request before merging" and "Block force pushes", and save it as Active. Leave "Required approvals" at 0: with 1 or more, GitHub refuses the workflow's merge and every pull request comes to you.
-4. **CI.** Merging on its own needs a workflow that runs the project's tests on every pull request; without one, every pull request comes to you. If the repo has none, ask Claude to write it. A merge made by the workflow does not start other workflows on `main`, so if you deploy on push to `main`, also start the deploy by hand or on a schedule.
-5. **Permissions on your machine.** The coder agents run `git`, `gh` and the project's tests. Claude Code asks you before each new command; to answer fewer prompts, start the master with `claude --agent master --permission-mode auto`.
+3. **Protect main.** Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on "Require a pull request before merging" and "Block force pushes". Leave "Required approvals" at 0, or GitHub blocks every merge the workflow makes.
+4. **CI.** The repo needs a workflow that runs its tests on every pull request. Without one, nothing merges on its own. If it has none, ask Claude to write it. Merges made by the workflow do not start other workflows, so a deploy on push to `main` must also run by hand or on a schedule.
+5. **Fewer prompts.** Coders run `git`, `gh` and the tests. To be asked less, start the master with `claude --agent master --permission-mode auto`.
 
-## What it includes
+### 3. Write the backlog
 
-- The `mattpocock-skills` plugin, installed in step 1. The kit uses its `setup-matt-pocock-skills`, `grill-with-docs` (with `grilling` and `domain-modeling`), `to-tickets`, `implement` and `tdd`.
-- `templates/`: the repo's `CLAUDE.md`, the master and coder agents, the `plan-sprint`, `verify`, `clean-branches` and `check-docs` skills, the review and decide workflows, the pipeline rules, the issue forms, and the README, architecture and data model docs.
+- Type `/grill-with-docs`. Claude asks you about the project and writes `GLOSSARY.md` and the decisions in `docs/adr/`.
+- Type `/to-tickets`. Claude proposes epics and stories, each with a size and a priority. You approve, and it creates the issues.
+
+Stories stay short until they enter a sprint.
+
+## Each sprint
+
+1. **Refine.** For each story you want, say "refine #12". Claude asks questions, writes the acceptance criteria and creates the tasks.
+2. **Plan.** Type `/plan-sprint`. It shows the tasks in order, with what blocks what. You confirm, and it creates the milestone.
+3. **Build.** Run `claude --agent master` and give it the milestone link. To build one hard task with Claude yourself, type `/implement #n` instead.
+4. **Review what comes to you.** Pull requests labeled `needs-human` or `would-auto-merge`. The comment on each says why.
+5. **Close.** Type `/clean-branches` to delete merged branches, then `/check-docs` to fix docs that no longer match the code. Fill in a Retro issue if you want one.
+
+## The master
+
+The master is the one place to start building. Give it any of these:
+
+- **A sprint:** "run https://github.com/you/repo/milestone/3". It follows the order, and a task waits until what blocks it is merged.
+- **An issue:** "do #42". If it has sub-issues, it does those in order.
+- **A pull request:** "fix PR 15". A coder fixes the review findings and your comments.
+- **Words:** "add a dark mode toggle". It writes the task issues, shows them to you, and builds only after you say yes.
+
+It runs two coders at a time, each in its own worktree. It never merges.
+
+## How a pull request merges
+
+Each pull request is reviewed with `/code-review` and `/security-review`, and checked against the issue it closes. The issue is read from GitHub, so a pull request cannot change its own goal.
+
+If the review finds a problem, or a criterion is not met, the pull request gets `needs-fix` and goes back to a coder. After 3 rounds it comes to you.
+
+It merges on its own only when all of this is true:
+
+- It closes an issue and meets every acceptance criterion.
+- The CI checks ran and passed.
+- It shows the `verify` evidence.
+- No test or check was skipped, disabled or deleted.
+- The review found no problem and nothing sensitive (auth, payments, data, infrastructure).
+- It changes no protected path and stays under the line limit.
+
+If not, it gets `needs-human`, is assigned to you, and the comment says why.
+
+These rules live in `.claude/pipeline.yml`. It starts in `shadow` mode: a pull request that would merge gets `would-auto-merge`, and you merge it. When you trust the results, set `auto_merge: on` there, in its own pull request.
+
+## What is in the kit
+
+| Template | What it is |
+|---|---|
+| `claude-md.md` | The repo's rules for Claude. |
+| `agents/master.md` | Takes your request and sends coders. |
+| `agents/coder.md` | Builds one task, or fixes one pull request. |
+| `skills/plan-sprint` | Creates a sprint milestone. |
+| `skills/verify` | Proves a change works, with real output. |
+| `skills/clean-branches` | Deletes merged branches and saves leftover work. |
+| `skills/check-docs` | Fixes docs that no longer match the code. |
+| `workflows/claude-review.yml` | Reviews each pull request. Read-only. |
+| `workflows/claude-decide.yml` | Labels each pull request and merges the safe ones. |
+| `pipeline.yml` | The merge rules. |
+| `issue-templates/` | Forms for epic, story, technical item, task, bug, spike and retro. |
+| `readme.md`, `architecture.md`, `data-model.md` | Doc templates for the project. |
+
+From Matt's plugin, the kit uses `setup-matt-pocock-skills`, `grill-with-docs`, `to-tickets`, `implement` and `tdd`.
 
 ## The docs of a project
 
-All in English. The backlog (epics, stories and technical items) lives in the issue tracker, not in the docs.
+All in English. The backlog lives in GitHub issues, not in docs.
 
-| File | Template | What it holds |
+| File | What it holds | Who writes it |
 |---|---|---|
-| `.claude/CLAUDE.md` | `claude-md.md` | How to work on the project, the Definition of Done and the golden rules. Claude always reads it. |
-| `README.md` | `readme.md` | What the project is, and how to run, test and deploy it. |
-| `GLOSSARY.md` | None | The project's words. `grill-with-docs` writes it. |
-| `docs/architecture.md` | `architecture.md` | How the repo is organized, its components, main flows and technologies. |
-| `docs/data-model.md` | `data-model.md` | The main database schema, only if there is a database. |
-| `docs/adr/` | None | Why each important decision was made, one per file. A golden rule is an ADR with one line in `CLAUDE.md`. `grill-with-docs` writes them. |
-| `docs/agents/` | None | Where the issues live. `/setup-matt-pocock-skills` writes it. |
+| `.claude/CLAUDE.md` | How to work on the project and its golden rules. Claude always reads it. | From `claude-md.md` |
+| `README.md` | What the project is, and how to run, test and deploy it. | From `readme.md` |
+| `GLOSSARY.md` | The project's words. | `/grill-with-docs` |
+| `docs/architecture.md` | How the code is organized and how its parts connect. | From `architecture.md` |
+| `docs/data-model.md` | The database tables, if there is a database. | From `data-model.md` |
+| `docs/adr/` | Why each big decision was made, one file each. | `/grill-with-docs` |
+| `docs/agents/` | Where the issues live. | `/setup-matt-pocock-skills` |

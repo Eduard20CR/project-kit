@@ -2,81 +2,98 @@
 
 {One sentence: what the app is.}
 
-## Source of truth
+## Read first
 
-`docs/` and `GLOSSARY.md` are the source of truth. Read the parts that apply before working on anything.
-
-Use the words of `GLOSSARY.md` in code, issues, pull requests and docs. If a word is missing or means something else, do not change the glossary on your own: ask the user.
-
-The skills of the `mattpocock-skills` plugin are used as they are. Where the issues live, and how to create and read them, is in `docs/agents/issue-tracker.md`, written by `/setup-matt-pocock-skills`. Ignore what the skills say about the `ready-for-agent` label and the `codebase-design` skill: this project does not use them.
+- `docs/` and `GLOSSARY.md` are the source of truth. Before any work, read the parts that apply.
+- Use the words in `GLOSSARY.md` in code, issues, pull requests and docs. If a word is missing or means something else, ask the user. Do not change the glossary on your own.
+- Use the `mattpocock-skills` plugin's skills as they are. `docs/agents/issue-tracker.md` says where the issues live. This project does not use the `ready-for-agent` label or the `codebase-design` skill: ignore them.
 
 ## Language
 
-- English in the repo: code, docs, commits and pull requests (except the pull request Overview, in Spanish).
+Everything in the repo is in English: code, docs, commits and pull requests. The one exception is the pull request's Overview, in Spanish.
 
-## Workflow
+## How work is organized
 
-- Work is grouped Scrum style: an epic groups stories and technical items; each story or technical item is split into tasks (sub-issues), one pull request each. A sprint is a milestone; the backlog is every issue without a milestone. Code tasks, not stories or technical items.
-- Only the user plans sprints, with the `plan-sprint` skill: they choose which issues go in and confirm the plan before it creates the milestone. Outside that skill, never create a milestone, and never add an issue to a sprint or take one out of it. The user decides when a sprint is coded, by giving its milestone link to the `master` agent.
-- One branch and one pull request per task, on the branch `task/<n>`. Never push to `main`, never merge: only the "Claude decide" workflow merges, under the rules in `.claude/pipeline.yml`.
-- A pull request body opens with an Overview in Spanish (3 to 5 short lines: what changes, in plain words, and what the user should check), then the rest in English: what changed and why, a `## Verification` section with the evidence from the `verify` skill, and `Closes #<n>`. The review checks it against that issue's acceptance criteria, so it does all of them and nothing the issue does not ask for.
-- Before pushing, run the checks that already exist in the project and apply to the change (for example lint, typecheck, tests, build).
-- Do not start an issue while an issue in its "Depends on" (blocked by) is still open.
-- While coding a task, do not write requirements, ADRs or issues. The one exception: when the change alters what `docs/architecture.md` or `docs/data-model.md` describe, update them in the same pull request. Never change an ADR. If a task needs a decision the docs do not cover, or the docs look wrong, do not decide: comment on the issue, add the `blocked` label and stop working on that task.
-- Create a new issue, or change docs, requirements or ADRs, only when the user explicitly asks for it:
-  - An issue uses the matching form in `.github/ISSUE_TEMPLATE/`, one `type:*` label and, for a story or technical item, a `size:*` and a `priority:*` label. If a label does not exist yet, create it.
-    - Size: `S` is 1 or 2 pull requests, `M` is 3 to 5, and `L` is more and is split before it enters a sprint.
-    - Priority: `high` means the app is useless without it, `medium` means important but the app already works without it, and `low` means nice to have.
-  - Docs changes go through a pull request. A changed decision is a new ADR.
-- Only the review workflows set the `needs-fix`, `needs-human` and `would-auto-merge` labels on pull requests.
-- Never change `.claude/pipeline.yml` unless the user asks: it holds the rules for merging on its own.
+- An epic groups stories and technical items. Each story or technical item is split into tasks. A task is one pull request.
+- A sprint is a GitHub milestone. The backlog is every issue with no milestone.
+- Only tasks are coded. Stories and technical items are not built directly.
+- Each issue has one `type:*` label. Stories and technical items also have a `size:*` and a `priority:*` label. If a label does not exist yet, create it.
+  - Size: `S` is 1 or 2 pull requests. `M` is 3 to 5. `L` is more, and is split before it enters a sprint.
+  - Priority: `high`, the app is useless without it. `medium`, important, but the app works without it. `low`, nice to have.
+
+## Who does what
+
+- **The user** writes and approves the specs, plans sprints with `plan-sprint`, and merges what comes to them.
+- **The `master` agent** takes a milestone, an issue, a pull request or a request in words, and sends coders.
+- **The `coder` agent** builds one task, or fixes one pull request.
+- **The review workflows** review each pull request, label it, and merge it when every rule in `.claude/pipeline.yml` holds. Only they set `needs-fix`, `needs-human` and `would-auto-merge`.
+
+## Rules
+
+- Never push to `main`. Never merge: only the "Claude decide" workflow merges.
+- One task, one branch, one pull request. The branch is `task/<n>`.
+- Do not start a task while an issue that blocks it is still open.
+- Create issues, or change docs, requirements or ADRs, only when the user asks. New issues use the forms in `.github/ISSUE_TEMPLATE/`.
+- Only the `plan-sprint` skill creates milestones or moves issues in or out of a sprint, and only after the user confirms.
+- While coding a task, do not write specs, ADRs or issues. If the change alters what `docs/architecture.md` or `docs/data-model.md` say, update them in the same pull request.
+- Never change an ADR. A changed decision is a new ADR.
+- If a task needs a decision the docs do not cover, or the docs look wrong, do not decide. Comment on the issue, add the `blocked` label and stop.
+- Never change `.claude/pipeline.yml` unless the user asks. It holds the merge rules.
+
+## Pull requests
+
+The body has, in this order:
+
+1. An Overview in Spanish: 3 to 5 short lines on what changes and what the user should check.
+2. What changed and why.
+3. A `## Verification` section with the evidence from the `verify` skill.
+4. `Closes #<n>`.
+
+The review checks the pull request against that issue's acceptance criteria. Do all of them, and nothing the issue does not ask for.
+
+Before pushing, run the project's checks that apply (lint, typecheck, tests, build).
 
 ## Refining a story or technical item
 
-A story or technical item is detailed right before it is built, when the user asks to refine it (for example, "refine #12"). Both are refined the same way:
+When the user asks (for example, "refine #12"):
 
-1. Use the `grilling` skill to ask the user questions until there are no doubts left about it.
-2. Write in its issue the acceptance criteria and what is out of scope.
-3. Create the tasks with the task form in `.github/ISSUE_TEMPLATE/`, as its sub-issues, one pull request each. Do not add them to a sprint: the user does, with `plan-sprint`.
-4. Check the size: if it comes out L, propose splitting it.
+1. Use the `grilling` skill. Ask the user questions until nothing is unclear.
+2. Write the acceptance criteria and what is out of scope in the issue.
+3. Create its tasks as sub-issues, with the task form. One pull request each. Do not add them to a sprint: the user does that with `plan-sprint`.
+4. If it comes out size `L`, propose splitting it.
 
-## Building a task
+## Building a task with the user
 
-One recipe for a task: read the task, write the test in its own commit, write the code, run the checks and open the pull request. It is used in two ways: by the `coder` agent, which the `master` agent sends (see `.claude/agents/`), or with the user, who types `/implement #n` (only the user can start this skill). With the user:
+The `coder` agent builds tasks on its own. When the user types `/implement #n` (only the user can start it):
 
-1. Create the task's branch.
-2. Follow the `implement` skill. It uses the `tdd` skill, which asks the user which seams to test before writing any test.
-3. Commit each failing test in its own commit, before the code that makes it pass.
-4. Run the checks. At the end, `implement` reviews the work.
-5. Open the pull request, as in "Workflow".
+1. Create the branch `task/<n>`.
+2. Follow the `implement` skill. Its `tdd` skill asks the user which seams to test.
+3. Commit each failing test on its own, before the code that makes it pass.
+4. Run the checks and the `verify` skill.
+5. Open the pull request as in "Pull requests".
 
 ## Definition of Done
 
-What every pull request meets to be done:
-
-- Acceptance criteria checked.
-- Tests passing in the pipeline.
+- Every acceptance criterion met.
+- Tests pass in CI.
 - Golden rules respected.
 - Verified with the `verify` skill, with the evidence in the pull request.
-- Reviewed by the Claude review workflow (`/code-review` and `/security-review`), then merged on its own under `.claude/pipeline.yml` or approved by the user.
+- Passed the review, then merged on its own or by the user.
 
 ## Bugs
 
-- In something from the current sprint: fixed inside that story.
+- In this sprint's work: fix it inside that story.
 - In production, not urgent: a bug issue in the backlog.
-- Critical: a hotfix that enters the current sprint, taking out something of similar size.
+- Critical: a hotfix enters this sprint, and something of the same size leaves it.
 
 ## Golden rules
 
-The user's decisions that always apply (for example, how long a photo is kept before it is deleted). Each one is an ADR in `docs/adr/`, and this list has one line per rule, linking it. When the user sets a new golden rule, write its ADR and add its line here, in the same pull request.
+The user's decisions that always apply (for example, how long a photo is kept). Each one is an ADR in `docs/adr/`, with one line here that links it. When the user sets a new one, write its ADR and its line in the same pull request.
 
 - {Rule, with its value} ([ADR-NNNN](../docs/adr/NNNN-slug.md))
 
 ## Code
 
-- Nothing "just in case": no layers or abstractions for a future that may not come. Refactor only when it is needed.
-- Never skip, disable or delete a test, and never silence a lint or type check, to make the checks pass. Fix the cause.
-
-## Security
-
-- Never put secrets in the code or the repo.
+- Build only what is needed now. No layers or abstractions "just in case".
+- Never skip, disable or delete a test, and never silence a lint or type check, to get green. Fix the cause.
+- Never put secrets in the code or the repo, and never touch `.env` files.
