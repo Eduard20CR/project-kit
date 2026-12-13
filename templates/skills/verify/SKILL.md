@@ -5,13 +5,13 @@ description: Use before opening or updating a pull request, to prove the change 
 
 # Verify a change
 
-Goal: show, with real output, that the change does what its task asks. The review workflow only lets a pull request merge on its own when this evidence is there.
+Goal: show, with real output, that the change does what its task asks. The review checks that this evidence is there.
 
 ## Rules
 
 - Write only what you ran and saw. Never claim a check you did not run.
 - Never skip, disable or delete a test, and never silence a lint or type check, to get green. If a check fails, fix the cause, or stop as `blocked`.
-- If the project has no tests or checks to run, do not pretend: say so in the evidence. That pull request never merges on its own.
+- If the project has no tests or checks to run, do not pretend: say so in the evidence.
 
 ## Steps
 

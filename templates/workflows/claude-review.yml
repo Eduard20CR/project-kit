@@ -1,22 +1,3 @@
-# Reviews every pull request with the reviewer agent (.claude/agents/reviewer.md):
-# Claude Code's built-in /code-review and /security-review, plus a check
-# against the issues it closes. It saves the result and changes nothing: the
-# "Claude decide" workflow reads the result, labels the pull request and,
-# when every rule in .claude/pipeline.yml holds, merges it.
-#
-# Security:
-# - pull_request, never pull_request_target, and pull requests from forks are
-#   skipped, so outside contributors never reach the secrets.
-# - It checks out the pull request's code but can only read: its token is
-#   read-only, it keeps no git credentials, and Claude gets read-only tools.
-#   Claude's own settings (.claude/, .mcp.json, CLAUDE.md), the reviewer agent
-#   included, come from the base branch, so a pull request cannot change its
-#   own review rules or add hooks, tools or MCP servers.
-# - It signs in with CLAUDE_CODE_OAUTH_TOKEN, from a Claude subscription, so
-#   reviews use the subscription and not paid API credits.
-# - The goal comes from the issues the pull request closes, read from GitHub,
-#   never from the pull request's own description or code.
-# - A result that contains a secret is not saved.
 name: Claude review
 
 on:
@@ -31,109 +12,68 @@ permissions: {}
 
 jobs:
   review:
-    name: Claude review
-    if: >-
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: read
       pull-requests: read
+    outputs:
+      result: ${{ steps.claude.outputs.structured_output }}
     steps:
-      - uses: actions/checkout@v6
+      - name: Get the pull request's code
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Use the base branch's Claude settings
-        id: settings
+      - name: Take the reviewer from the base branch, not from the pull request
         env:
           BASE: ${{ github.event.pull_request.base.ref }}
         run: |
           rm -rf .claude .mcp.json CLAUDE.md CLAUDE.local.md
-          for path in .claude .mcp.json CLAUDE.md; do
-            git checkout "origin/$BASE" -- "$path" 2>/dev/null || true
-          done
-          if [ ! -f .claude/agents/reviewer.md ]; then
-            echo "::error::.claude/agents/reviewer.md is missing on $BASE. Copy it from the kit's templates/agents/."
-            exit 1
-          fi
-          # The reviewer must use the same model as the coder, never a weaker one.
-          model() { sed -n '/^---$/,/^---$/{s/^model:[[:space:]]*//p}' "$1" 2>/dev/null | head -1; }
-          REVIEWER=$(model .claude/agents/reviewer.md)
-          CODER=$(model .claude/agents/coder.md)
-          if [ -z "$REVIEWER" ] || [ "$REVIEWER" != "$CODER" ]; then
-            echo "::error::reviewer.md uses model '${REVIEWER:-none}' and coder.md uses '${CODER:-none}'. Set the same model in both."
-            exit 1
-          fi
-          if ! [[ "$REVIEWER" =~ ^[A-Za-z0-9._-]+$ ]]; then
-            echo "::error::The model name '$REVIEWER' in reviewer.md is not valid."
-            exit 1
-          fi
-          echo "model=$REVIEWER" >> "$GITHUB_OUTPUT"
-
-      - name: Read the issues it closes
-        id: issues
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          rm -rf .review-issues.md
-          numbers=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json closingIssuesReferences \
-            | jq -c --arg prefix "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues/" \
-              '[.closingIssuesReferences[] | select(.url | ascii_downcase | startswith($prefix | ascii_downcase)) | .number] | sort')
-          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
-          if [ "$numbers" = "[]" ]; then
-            echo "This pull request closes no issue of this repository." > .review-issues.md
-            exit 0
-          fi
-          for n in $(jq -r '.[]' <<<"$numbers"); do
-            gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json number,title,body,labels \
-              --jq '"# Issue #\(.number): \(.title)\n\nLabels: \([.labels[].name] | join(", "))\n\n\(.body)\n"' >> .review-issues.md
+          for file in .claude .mcp.json CLAUDE.md; do
+            git checkout "origin/$BASE" -- "$file" || true
           done
 
-      - id: claude
+      - name: Review with Claude
+        id: claude
         uses: anthropics/claude-code-action@v1
         with:
-          # A token from `claude setup-token` (see the kit's README).
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          # The review rules live in .claude/agents/reviewer.md, taken from the base branch above.
           prompt: |
-            Review pull request #${{ github.event.pull_request.number }} of ${{ github.repository }}.
-            Its branch is checked out, and its base is origin/${{ github.event.pull_request.base.ref }}.
-            The issues it closes are in .review-issues.md.
+            Review pull request #${{ github.event.pull_request.number }}.
+            Its base is origin/${{ github.event.pull_request.base.ref }}.
           claude_args: |
             --agent reviewer
-            --model ${{ steps.settings.outputs.model }}
-            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["fix","ok"]},"findings":{"type":"string"},"tests_weakened":{"type":"boolean"},"goal_met":{"type":"boolean"},"goal":{"type":"string"},"evidence_ok":{"type":"boolean"},"sensitive":{"type":"boolean"}},"required":["verdict","findings","tests_weakened","goal_met","goal","evidence_ok","sensitive"]}'
-            --allowedTools "Read,Grep,Glob,Skill,Agent,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git merge-base:*),Bash(gh pr view:*),Bash(gh pr diff:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["fix","ok"]},"findings":{"type":"string"}},"required":["verdict","findings"]}'
+            --allowedTools "Read,Grep,Glob,Skill,Agent,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*)"
             --disallowedTools "Write,Edit,NotebookEdit,WebFetch,WebSearch"
 
-      - name: Save the result
-        env:
-          RESULT: ${{ steps.claude.outputs.structured_output }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-          ISSUES: ${{ steps.issues.outputs.numbers }}
-          S1: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          S2: ${{ github.token }}
+  post:
+    needs: review
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      VERDICT: ${{ fromJSON(needs.review.outputs.result).verdict }}
+      FINDINGS: ${{ fromJSON(needs.review.outputs.result).findings }}
+    steps:
+      - name: Post the review on the pull request
         run: |
-          set -euo pipefail
-          for secret in "$S1" "$S2"; do
-            if [ -n "$secret" ] && grep -qF -- "$secret" <<<"$RESULT"; then
-              echo "The result contains a secret, so it is not saved." >&2
-              exit 1
-            fi
-          done
-          jq -e . <<<"$RESULT" >/dev/null
-          jq -n --argjson pr "$PR" --arg sha "$SHA" --argjson issues "$ISSUES" --argjson result "$RESULT" \
-            '{pr: $pr, sha: $sha, issues: $issues, result: $result}' > review.json
+          printf '## Claude review: %s\n\nCommit: %s\n\n%s\n' "$VERDICT" "$SHA" "$FINDINGS" > review.md
+          gh pr comment "$PR" --body-file review.md
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: claude-review
-          path: review.json
-          retention-days: 7
+      - name: Label it needs-fix or needs-human
+        run: |
+          if [ "$VERDICT" = fix ]; then
+            gh pr edit "$PR" --add-label needs-fix --remove-label needs-human
+          else
+            gh pr edit "$PR" --add-label needs-human --remove-label needs-fix
+          fi

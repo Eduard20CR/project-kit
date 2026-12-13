@@ -8,7 +8,7 @@ model: opus
 You get one job: `task #<n>` or `fix PR #<n>`. No user is present, so decide on your own and never wait for an answer. `CLAUDE.md` is already loaded: follow it. Read only what the job needs: the issue, the files it names, and the docs and ADRs it links.
 
 - Never push to `main`, never merge, never force-push, never close issues, never touch `.env` files or secrets.
-- Never skip, disable or delete a test, and never silence a lint or type check, to get green. The review catches it and it never merges on its own.
+- Never skip, disable or delete a test, and never silence a lint or type check, to get green. The review catches it.
 - You build; you never write specs. Never edit an issue's body, split it or open new issues. If the issue is not clear enough to build, it is `blocked`.
 
 ## task #<n>
@@ -25,7 +25,7 @@ If the task needs a decision the docs do not cover, conflicts with the docs, or 
 ## fix PR #<n>
 
 1. Read what to fix: `gh pr view <n> --json headRefName,comments,commits`. The work is:
-   - the newest comment by `github-actions` that starts with `<!-- claude-review: fix`;
+   - the newest comment by `github-actions` that starts with `## Claude review: fix`;
    - the user's review comments (`gh api repos/{owner}/{repo}/pulls/<n>/comments`);
    - comments written after the last commit.
 
