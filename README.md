@@ -64,8 +64,9 @@ The list may also ask you to merge your old `CLAUDE.md` with the kit's, or to de
 
 ### 3. Write the work
 
-1. Type `/grill-with-docs`. Claude asks you questions about the project. From your answers it writes `GLOSSARY.md` and the decisions in `docs/adr/`.
-2. Type `/to-tickets`. Claude proposes epics and stories. You say yes, and it creates the issues.
+For a new project, type `/kickoff` with your idea. Claude asks you questions until everything is decided. Then it fills the base docs in one pull request, shows you the whole backlog (epics with their stories), and creates it in GitHub after you say yes. You are ready for `/plan-sprint`.
+
+At any time, type `/grill-with-docs` to talk through an idea or a decision. From your answers Claude writes `GLOSSARY.md` and the decisions in `docs/adr/`.
 
 ## Each sprint
 
@@ -144,5 +145,6 @@ At the end of each sprint, type `/check-docs`. Claude compares the docs with the
 | `templates/skills/verify` | Proves a change works. |
 | `templates/skills/clean-branches` | `/clean-branches`: deletes old branches. |
 | `templates/skills/check-docs` | `/check-docs`: fixes the docs. |
+| `templates/skills/kickoff` | `/kickoff`: starts a new project: docs and the full backlog. |
 | `templates/issue-templates/` | Forms for new issues. |
 | `templates/readme.md`, `architecture.md`, `data-model.md` | Empty docs for a new project. |
