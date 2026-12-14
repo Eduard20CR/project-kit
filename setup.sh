@@ -103,7 +103,8 @@ say ""
 say "Done. Still yours to do:"
 n=0
 step() { n=$((n + 1)); say "$n. $*"; }
-step "Protect main: Settings > Rules > Rulesets > New branch ruleset, on the default branch. Turn on 'Require a pull request before merging' and 'Block force pushes'. Leave 'Required approvals' at 0."
-step "In Claude Code: type /setup-matt-pocock-skills and choose GitHub. Then ask Claude to fill in the 'This project' part of .claude/skills/verify/SKILL.md."
+step "Protect main: see step 2a in the project-kit README."
+step "In Claude Code, type /setup-matt-pocock-skills. Answer: GitHub. No triage labels. Use .claude/CLAUDE.md."
+step "In Claude Code, type: Fill in the \"This project\" part of .claude/skills/verify/SKILL.md from the README and the code."
 for t in ${TODO[@]+"${TODO[@]}"}; do step "$t"; done
-step "Commit these files on a branch and open a pull request."
+step "Commit these files on a branch, open a pull request and merge it."
