@@ -75,7 +75,7 @@ The `coder` agent builds tasks on its own. When the user types `/implement #n` (
 ## Definition of Done
 
 - Every acceptance criterion met.
-- Tests pass in CI.
+- Tests and lint pass.
 - Golden rules respected.
 - Verified with the `verify` skill, with the evidence in the pull request.
 - Passed the review, then merged by the user, or by the master when the approver says it is safe.

@@ -9,7 +9,7 @@ Goal: after a sprint, the docs describe the code as it is now, and any clash wit
 
 ## Hard rules
 
-- Change only doc files: `.claude/CLAUDE.md`, `README.md`, `GLOSSARY.md`, `docs/architecture.md` and `docs/data-model.md`. Never change code, tests, config, workflows, issues or `.claude/pipeline.yml`.
+- Change only doc files: `.claude/CLAUDE.md`, `README.md`, `GLOSSARY.md`, `docs/architecture.md` and `docs/data-model.md`. Never change code, tests, config, workflows or issues.
 - Never change an ADR in `docs/adr/` or a golden rule in `CLAUDE.md`. When one clashes with the code, do not decide which is right: ask the user, and leave it as it is until they answer.
 - Never push to the default branch, never merge, never touch `.env` files or secrets.
 - Create nothing until the user confirms the plan, once.
