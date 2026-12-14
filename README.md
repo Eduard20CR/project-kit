@@ -64,9 +64,10 @@ The list may also ask you to merge your old `CLAUDE.md` with the kit's, or to de
 
 ### 3. Write the work
 
-For a new project, type `/kickoff` with your idea. Claude asks you questions until everything is decided. Then it fills the base docs in one pull request, shows you the whole backlog (epics with their stories), and creates it in GitHub after you say yes. You are ready for `/plan-sprint`.
+1. Type `/grill-with-docs` with your idea. Claude asks you questions until everything is decided. From your answers it writes `GLOSSARY.md` and the decisions in `docs/adr/`.
+2. Then type `/kickoff`. It uses what you decided to fill the base docs in one pull request, shows you the whole backlog (epics with their stories), and creates it in GitHub after you say yes. You are ready for `/plan-sprint`.
 
-At any time, type `/grill-with-docs` to talk through an idea or a decision. From your answers Claude writes `GLOSSARY.md` and the decisions in `docs/adr/`.
+You can use `/grill-with-docs` at any time to talk through an idea or a decision.
 
 ## Each sprint
 

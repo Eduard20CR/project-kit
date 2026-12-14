@@ -1,11 +1,11 @@
 ---
 name: kickoff
-description: Use when the user asks to kick off, start or set up a new project: grills the idea into a glossary and ADRs, fills the base docs in one PR, and publishes the full Scrum backlog (epics with stories, technical issues and spikes) to GitHub after one confirmation.
+description: Use when the user asks to kick off, start or set up a new project, after /grill-with-docs: turns what the grill decided into the base docs in one PR and the full Scrum backlog (epics with stories, technical issues and spikes) in GitHub, after one confirmation.
 ---
 
 # Kick off a project
 
-Goal: take a project idea to a repo that is ready for its first sprint. At the end there are base docs in one pull request and the full backlog in GitHub, ready for `/plan-sprint`.
+Goal: take what the user decided with `/grill-with-docs` to a repo that is ready for its first sprint. At the end there are base docs in one pull request and the full backlog in GitHub, ready for `/plan-sprint`.
 
 ## Hard rules
 
@@ -23,11 +23,11 @@ Goal: take a project idea to a repo that is ready for its first sprint. At the e
 1. Read the repo's rules
    - Read `.claude/CLAUDE.md`, the forms in `.github/ISSUE_TEMPLATE/` and the existing labels (`gh label list`). Their format wins over this skill's defaults.
 
-2. Grill the idea
-   - Use the `grilling` and `domain-modeling` skills with the user's idea. They are what `/grill-with-docs` runs.
-   - Ask in rounds of numbered questions. Give a recommended answer for each. Stop only when no branch is left open.
-   - Write each term to `GLOSSARY.md` as soon as it is decided.
-   - Propose an ADR only when the decision is hard to reverse, would surprise a newcomer, and had real alternatives. Write it in `docs/adr/` only after the user says yes.
+2. Read what the grill decided
+   - Read `GLOSSARY.md`, every ADR in `docs/adr/`, and what was said earlier in this session.
+   - If none of them exist, stop. Tell the user to run `/grill-with-docs` first, then `/kickoff`.
+   - Ask only about what is still undecided and the docs or backlog need. Ask in numbered questions, each with a recommended answer.
+   - Write each new term to `GLOSSARY.md`. Propose a new ADR only when the decision is hard to reverse, would surprise a newcomer, and had real alternatives. Write it only after the user says yes.
 
 3. Fill the base docs
    - Create the branch `docs/initial-vision`.
