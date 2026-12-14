@@ -71,8 +71,8 @@ You can use `/grill-with-docs` at any time to talk through an idea or a decision
 
 ## Each sprint
 
-1. **Refine.** For each story you want, type "refine #12". Claude asks you questions, writes what "done" means and splits it into tasks.
-2. **Plan.** Type `/plan-sprint`. It shows the tasks in order. You say yes, and it creates the milestone.
+1. **Plan.** Type `/plan-sprint`. It shows the stories in order. You say yes, and it creates the milestone.
+2. **Refine.** For each story in the sprint, type "refine #12". Claude asks you questions, writes what "done" means and splits it into tasks.
 3. **Build.** Type `/master` with the milestone link. To build one task together with Claude, type `/implement #n` instead.
 4. **Merge.** Pull requests labeled `needs-human` passed the review and wait for you. Pull requests labeled `needs-fix` are drafts that still have problems after 3 tries.
 5. **Close.** Type `/clean-branches` to delete old branches, then `/check-docs` to fix the docs.
