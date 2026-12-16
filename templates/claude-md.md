@@ -71,5 +71,6 @@ The user's decisions that always apply (for example, how long a deleted account 
 ## Code
 
 - Build only what is needed now. No layers or abstractions "just in case".
+- To create a project or add a tool or framework, use its official command (for example `npm create vite`, `ng new`, `dotnet new`). Never write the files it generates by hand.
 - Never skip, disable or delete a test, and never silence a lint or type check, to get green. Fix the cause.
 - Never put secrets in the code or the repo, and never touch `.env` files.
