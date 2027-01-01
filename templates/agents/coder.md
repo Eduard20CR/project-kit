@@ -1,6 +1,7 @@
 ---
 name: coder
 description: Builds one task, or fixes it after review, in the folder the master gives it. Used by /master.
+tools: Read, Write, Edit, Grep, Glob, Bash, Skill
 model: opus
 ---
 
